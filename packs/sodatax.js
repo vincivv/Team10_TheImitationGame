@@ -10,7 +10,7 @@
 // how much of the city line borders untaxed land, car ownership, when it started). The behaviour
 // parameters are shared by every city and fitted on the OTHER cities (scripts/sodatax_test.mjs).
 import { clamp, sigmoid, strId } from '../engine/rng.js';
-import { chooseU, addMemory, decayMemory } from '../engine/mind.js';
+import { chooseU, addMemory, decayMemory, feltLoss, refStepAsym } from '../engine/mind.js';
 import { ar1, hawkes, custom, display } from '../engine/environment.js';
 
 // keyed-draw purposes u(person, week, purpose)
@@ -73,7 +73,8 @@ export const sodatax = {
   defaultLevers: {},
   levers: [],
   // Shared behaviour parameters (fitted). Defaults are mid-prior.
-  defaultParams: { alpha: 0.8, kappa: 0.6, taxAv: 0.4, subPen: 2.0, habit: 1.2, tau: 1, eps: 0.01 },
+  // rhoUp (how fast a higher price starts to feel normal) is a shared engine law, carried over from the Netflix fit.
+  defaultParams: { alpha: 0.8, kappa: 0.6, taxAv: 0.4, subPen: 2.0, habit: 1.2, tau: 1, eps: 0.01, rhoUp: 0.025 },
 
   prepare(world) {
     // Static, city-independent household traits from the persona.
@@ -191,7 +192,7 @@ export const sodatax = {
       if (k === 2 && st.last[i] !== 2) ctx.recent[i] = 1;
       st.last[i] = k;
       const paid = k === 0 ? P0.chain + env.shelf.chain + (m.point === 'register' ? tax : 0) : k === 1 ? P0.indep + env.shelf.indep + (m.point === 'register' ? tax : 0) : null;
-      if (paid !== null) st.ref[i] += 0.05 * (paid - st.ref[i]);
+      if (paid !== null) st.ref[i] = refStepAsym(st.ref[i], paid, params.rhoUp);
       st.wk[k] += st.q[i] * (env.season || 1);
     }
     env.aware = nAware / n; env.outAware = nOut / n;
@@ -232,8 +233,9 @@ function utilities(ctx, i, dk, dv, V) {
   const po = P0.out - env.outPromo;
   // anger at the tax makes taxed in-city purchases feel worse (tax aversion), fading like a memory
   const ang = tax > 0 ? params.taxAv * a * tax * Math.min(1.5, st.angF[i] + st.angS[i]) : 0;
-  const lam = world.lambda[i] - 1;
-  const loss = (p) => (p > st.ref[i] ? lam * a * (p - st.ref[i]) : 0);
+  // loss aversion beyond the plain price term, using the engine's shared felt-loss law (dead zone, x^0.8)
+  const lam = world.lambda[i];
+  const loss = (p) => (p > st.ref[i] ? a * ((lam - 1) / lam) * feltLoss(p, st.ref[i], lam) : 0);
   // trip out of the city: distance, car, gas, whether you work out there; big buyers amortise the trip
   const load = Math.sqrt(st.q[i] / ctx.qMean);
   const trip = (params.kappa * st.dist[i] * ((env.gas || 2.6) / 2.6) * (st.car[i] ? 1 : 3) * (st.job[i] ? 0.3 : 1)) / load;

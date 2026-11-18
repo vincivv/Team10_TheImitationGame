@@ -2,7 +2,7 @@
 // the mind primitives, clock, network, futures, search and PRIM live in /engine.
 import { makeRng, mix, clamp, sigmoid, strId } from '../engine/rng.js';
 import { rake, ageBucket } from '../engine/population.js';
-import { chooseU, addMemory, decayMemory, attention, lossTerm } from '../engine/mind.js';
+import { chooseU, addMemory, decayMemory, attention, feltLoss, refStepAsym, actProb, LAWS } from '../engine/mind.js';
 import { ar1, regime, hawkes, ratchet, display } from '../engine/environment.js';
 
 const WEEKS_PER_MONTH = 4; // a "month" is 4 weekly steps
@@ -187,10 +187,10 @@ export const streaming = {
 
   // Calibrated by rejection-ABC on Netflix 2022 + 2023 (see scripts/precompute.mjs); these are priors' centres until then.
   defaultParams: {
-    aEmail: 0.2, aBill: 0.4, sigma: 4, Akeep: 45, kAnger: 0.8, altFit: 0.6, procrast: 0.5,
-    aPress: 0.04, aRival: 0.03, aSocial: 0.02, aBuzz: 0.03, gammaH: 3, eps: 0.02, tau: 1, rhoWeek: 0.1,
+    aEmail: 0.2, aBill: 0.4, sigma: 4, Akeep: 45, kAnger: 0.8, altFit: 0.6, rhoUp: 0.025,
+    aPress: 0.04, aRival: 0.03, aSocial: 0.02, aBuzz: 0.03, gammaH: 3, eps: 0, tau: 1,
     pressSens: 1, rivalPersona: 'growth', priceSensMult: 1, attnMult: 1,
-    econStart: 0, downturnRisk: 0.004, virality: 1, adArpu: 4, newsMu: 0.3, industryP: 0.035, contagionK: 0.8,
+    econStart: 0, downturnRisk: 0.004, virality: 1, adArpu: 4, newsMu: 0.3, industryP: 0.035, contagionK: 1,
   },
   uncertainties: [
     { key: 'pressSens', label: 'Press appetite for the story', lo: 0.5, hi: 1.6 },
@@ -231,6 +231,8 @@ export const streaming = {
       d.etaCancel[i] = 0.3 * rng.normal();
       d.holdU = d.holdU || new Float32Array(n);
       d.holdU[i] = rng();
+      d.inert = d.inert || new Uint8Array(n);
+      d.inert[i] = rng() < LAWS.inertShare ? 1 : 0; // inert people sit on a decision to leave
     }
     // Environment exposure: how much budget stress bites, and how online each household is.
     d.tight = new Float32Array(n); d.online = new Float32Array(n);
@@ -292,7 +294,7 @@ export const streaming = {
       st.W[i] = params.Akeep * data.view[i] * data.wNoise[i];
       const inc = world.income[i];
       st.scale[i] = clamp(sigma * Math.sqrt(inc / 60000) * (world.hh[i] >= 3 ? 0.85 : 1) * (world.frugal[i] ? 0.8 : 1), 0.3 * sigma, 3 * sigma);
-      const grand = levers.grandfather === 'tenure2y' && data.tenure[i] >= 24 && !ctx.sc.market;
+      const grand = ctx.hike && levers.grandfather === 'tenure2y' && data.tenure[i] >= 24 && !ctx.sc.market; // nothing to protect from without a hike
       st.change[i] = data.billWeek[i] + (grand ? 13 : 0);
       st.holds[i] = data.holdU[i] < market.rival.hold ? 1 : 0;
     }
@@ -394,12 +396,13 @@ export const streaming = {
         const pNow = changed ? tier.new : tier.old;
         invScale += w / st.scale[i]; wsum += w;
         if (st.holds[i]) rivN += w;
-        // 0) people who already decided to leave act on it (procrastination: weekly follow-through q)
+        // 0) people who already decided to leave act on it: inert people sit on it, a bill is a reminder (LAWS.actProb)
+        const billWeek = changed && (t - st.change[i]) % WEEKS_PER_MONTH === 0;
         if (st.intent[i]) {
-          if (u(i, t, P.INTENT) < params.procrast) { const toR = st.intent[i] === 2; st.intent[i] = 0; cancel(ctx, i, 1, toR); continue; }
+          if (u(i, t, P.INTENT) < actProb(data.inert[i], billWeek)) { const toR = st.intent[i] === 2; st.intent[i] = 0; cancel(ctx, i, 1, toR); continue; }
         }
         // 1) background churn (content gaps, budgets) amplified by neighbours who just left
-        const contagion = Math.min(2 * Math.max(1, params.contagionK / 0.8), params.contagionK * ctx.exposure[i] * world.social[i] * 0.25);
+        const contagion = Math.min(0.5 * Math.max(1, params.contagionK), params.contagionK * LAWS.socialPerFriend * ctx.exposure[i] * world.social[i]);
         const h = ctx.h0 * ctx.typeMult[data.type[i]] * (1 + contagion) * hazSlate * econHaz;
         if (u(i, t, P.BG) < h) { cancel(ctx, i, 0, u(i, t, P.BGRIV) < 0.25 * (r.active ? 1 : 0.5)); continue; }
         // 2) attention gate: did anything salient make this household reconsider this week?
@@ -408,7 +411,7 @@ export const streaming = {
         if (hiked && ctx.hike) {
           if (t === 0) pE = params.aEmail * a * (st.change[i] > 12 ? 0.3 : 1);
           if (t === st.change[i]) pB = params.aBill * a;
-          if (t === st.change[i] + WEEKS_PER_MONTH) pB = 0.5 * params.aBill * a;
+          else if (billWeek) pB = (t === st.change[i] + WEEKS_PER_MONTH ? 0.5 : 0.3) * params.aBill * a * Math.min(1, feltLoss(tier.new, st.ref[i], 1) / Math.max(0.01, 0.05 * tier.old));
         }
         const pPress = params.aPress * env.press * a * crowd * (ctx.hike ? 1 : 0.3);
         const pRiv = r.active ? params.aRival * salR * a : 0;
@@ -419,7 +422,7 @@ export const streaming = {
           hikeNotice = u(i, t, P.NOTICE) * pAny < pE + pB;
           const pFuture = hiked ? tier.new : pNow;
           if (hikeNotice || (hiked && (pPress > 0 || pBuzz > 0))) {
-            const anger = (params.kAnger * world.fair[i] * (tier.new - tier.old) * framingMult * (hikeNotice ? 1 : 0.5)
+            const anger = (params.kAnger * world.fair[i] * feltLoss(tier.new, tier.old, 1) * framingMult * (hikeNotice ? 1 : 0.5)
               + 0.5 * env.press * world.fair[i] + 0.3 * buzz * world.fair[i] * (hiked ? 1 : 0)) * fairMult;
             addMemory(st.aF, st.aS, i, anger);
           }
@@ -429,7 +432,7 @@ export const streaming = {
           const W = st.W[i] * Wmult;
           let K = 0;
           // keep current plan
-          V[K] = (W * tier.q - data.adCost[i] * tier.ads + params.gammaH * st.H[i] - pFuture - lossTerm(pFuture, st.ref[i], world.lambda[i]) * framingMult - angerNow) / sc + data.etaKeep[i];
+          V[K] = (W * tier.q - data.adCost[i] * tier.ads + params.gammaH * st.H[i] - pFuture - feltLoss(pFuture, st.ref[i], world.lambda[i]) * framingMult - angerNow) / sc + data.etaKeep[i];
           opt[K++] = s;
           // downgrade to a cheaper open tier
           for (let j = 0; j < T; j++) {
@@ -463,13 +466,13 @@ export const streaming = {
               if (u(i, t, P.SAVE) < sigmoid((vKeep - V[ci]) / params.tau)) { c = s; env.saves += w; env.saveCost += w * 0.5 * pFuture; }
             }
           }
-          if (c === T || c === T + 1) { st.intent[i] = c === T ? 1 : 2; if (u(i, t, P.PROC) < params.procrast) { st.intent[i] = 0; cancel(ctx, i, 1, c === T + 1); continue; } c = s; }
+          if (c === T || c === T + 1) { st.intent[i] = c === T ? 1 : 2; if (u(i, t, P.PROC) < actProb(data.inert[i], billWeek || t === 0)) { st.intent[i] = 0; cancel(ctx, i, 1, c === T + 1); continue; } c = s; }
           else st.intent[i] = 0;
           if (c !== s) { st.s[i] = c; st.downgraded[i] = 1; env.downgrades = (env.downgrades || 0) + w; st.ref[i] = tiers[c].new; }
         }
         // 3) memory, habit and reference price evolve
         st.H[i] += (world.habitRate[i] / WEEKS_PER_MONTH) * (1 - st.H[i]);
-        st.ref[i] += params.rhoWeek * (pNow - st.ref[i]);
+        st.ref[i] = refStepAsym(st.ref[i], pNow, params.rhoUp);
       } else if (s === T) {
         // cancelled: resubscribe hazard ~9%/month in months 1-3, ~2% after (Antenna)
         st.since[i]++;
