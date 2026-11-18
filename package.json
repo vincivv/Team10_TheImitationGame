@@ -1,0 +1,15 @@
+{
+  "name": "team10-ripple",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "serve": "node --env-file-if-exists=.env server.mjs",
+    "precompute": "node scripts/precompute.mjs",
+    "test": "node scripts/verify.mjs",
+    "calibrate": "node scripts/calibrate.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest",
+    "zod": "^4.6.7"
+  }
+}

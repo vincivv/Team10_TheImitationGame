@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Ripple · World Simulation Engine</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo">◎</span> Ripple <span class="muted">world simulation engine · Team 10</span></div>
+    <nav class="tabs" id="tabs">
+      <button data-pack="streaming" class="on">Streamly price hike</button>
+      <button data-pack="election">District 9 election</button>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-text">
+        <h1 id="h-title">What happens if Streamly raises prices?</h1>
+        <p id="h-sub" class="lede"></p>
+        <p class="thesis">LLMs tell us <b>who</b> reacts and why. History tells us <b>how much</b>. Search tells us <b>what to do</b>.</p>
+      </div>
+      <div class="card" id="proof"></div>
+    </section>
+
+    <section class="cockpit">
+      <aside class="card" id="controls">
+        <h3>Your decision</h3>
+        <form id="levers"></form>
+        <label class="field"><span>Futures to simulate</span>
+          <select id="nfut"><option>20</option><option selected>40</option><option>80</option></select></label>
+        <button id="run" class="primary">Simulate</button>
+        <div id="progress" class="muted small"></div>
+        <h4>Saved plans</h4>
+        <div id="presets" class="presets"></div>
+      </aside>
+
+      <div class="card stage-card">
+        <div class="stage-head">
+          <div><h3 id="stage-title">10,000 households, week by week</h3><div class="muted small" id="stage-sub">Each dot is a Nemotron persona standing for ~1,000 subscribers. Click any dot to meet them.</div></div>
+          <div class="week" id="week-label">Week 0</div>
+        </div>
+        <canvas id="dots" height="360"></canvas>
+        <div class="scrub"><button id="play" title="Play">▶</button><input type="range" id="scrub" min="0" max="12" step="0.01" value="0" /></div>
+        <div class="ticker" id="ticker"></div>
+      </div>
+
+      <aside class="card" id="verdict-card">
+        <h3>Verdict</h3>
+        <div id="verdict" class="verdict muted">Simulating…</div>
+        <h4 id="actor-title">Rivio's moves (one sampled future)</h4>
+        <ol id="moves" class="moves"></ol>
+      </aside>
+    </section>
+
+    <section>
+      <div class="section-head"><h2>Paths over time</h2><p class="muted">Shaded band = 80% of simulated futures (P10–P90), line = median. Dashed = doing nothing, on the same futures.</p></div>
+      <div class="charts" id="charts"></div>
+    </section>
+
+    <section>
+      <div class="section-head"><h2>The world around them</h2><p class="muted" id="env-sub">The environment moves every week too. Outside shocks are the same in every plan's futures; the parts that react to people differ.</p></div>
+      <div class="charts" id="env-charts"></div>
+    </section>
+
+    <section class="two">
+      <div class="card" id="breakpoints"></div>
+      <div class="card" id="segments"></div>
+    </section>
+
+    <section class="two">
+      <div class="card" id="drivers"></div>
+      <div class="card" id="checks"></div>
+    </section>
+
+    <section class="card" id="stress"></section>
+
+    <section class="card" id="search"></section>
+
+    <section class="two">
+      <div class="card" id="saydo"></div>
+      <div class="card" id="assumptions"></div>
+    </section>
+
+    <footer class="muted small">
+      Personas: NVIDIA Nemotron-Personas-USA (CC BY 4.0). Strategists, interviews and headlines: Claude (Anthropic). Streamly, Rivio, District 9 and its candidates are fictional.
+      Engine, packs and data pipeline built for the Converge 30×30 buildathon.
+    </footer>
+  </main>
+
+  <div id="drawer" class="drawer" hidden>
+    <button class="close" id="drawer-close">×</button>
+    <div id="drawer-body"></div>
+  </div>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
