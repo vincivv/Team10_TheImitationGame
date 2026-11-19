@@ -67,10 +67,10 @@ function Icon({ name }) {
 const Kbd = ({ k }) => <span className="kbd">{k}</span>;
 // Company tile: the real company's mark when the fictional one stands in for it, else our own icon.
 function CoAvatar({ c, sm }) {
-  const cls = `ds-avatar${sm ? ' sm' : ''} ${c.id}${c.logo ? ` brand-${c.logo}` : ''}`;
+  const cls = `ds-avatar${sm ? ' sm' : ''} ${c.id}${c.logo ? ` brand-${c.logo}` : ''}${c.wide ? ' wide' : ''}`;
   if (!c.logo || !LOGOS[c.logo]) return <span className={cls}><Icon name={`co_${c.id}`} /></span>;
   return (
-    <span className={cls} title={`Stands in for ${c.logoOf}`}>
+    <span className={cls} title={c.logoNote || `Stands in for ${c.logoOf}`}>
       <svg className="bl" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={LOGOS[c.logo]} /></svg>
     </span>
   );

@@ -779,6 +779,11 @@ button { font: inherit; color: inherit; }
 .ds-avatar.sm .bl { width: 15px; height: 15px; }
 .ds-avatar.brand-netflix { background: #141414; color: #e50914; }
 .ds-avatar.brand-peloton { background: #181a1d; color: #fff; }
+.ds-avatar.brand-cnn { background: #cc0000; color: #fff; }
+.ds-avatar.brand-cocacola { background: #d00013; color: #fff; }
+/* Wordmarks (CNN, Coca-Cola) fill the whole tile so they stay readable. */
+.ds-avatar.wide .bl { width: 28px; height: 28px; }
+.ds-avatar.sm.wide .bl { width: 24px; height: 24px; }
 
 /* election map */
 .el-o { color: #4ea3ff !important; font-style: normal; }
