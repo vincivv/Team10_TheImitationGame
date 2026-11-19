@@ -162,6 +162,8 @@ async function main() {
     ...p, value: conf.map((r) => round(r.plans[k].value)), harm: conf.map((r) => round(r.plans[k].harm, 4)),
     extended: conf.map((r) => round(r.plans[k].extended)), rival: conf.map((r) => r.plans[k].rival),
   }));
+  // The plain version of each plan: same Standard price, nothing else changed (used to show what the extras buy).
+  for (const p of output) { const q = output.find((x) => leverKey(x.levers) === leverKey({ stdNew: p.levers.stdNew })); p.plainId = q && q.id !== p.id ? q.id : null; }
 
   // Sampled inputs plus the fitted parameters that also differ across futures, all scaled to 0..1.
   const prior = cal?.prior || [];
@@ -209,17 +211,18 @@ async function main() {
   const breaksOut = { target: useFailures ? 'failures' : 'weakest', definition: useFailures ? 'futures where the plan misses a limit' : `the weakest ${Math.round(B.weakest_share * 100)}% of futures by net gain`, failures: failCount, box, lines: boxText(box, dims), factors: box?.restricted.map((r) => ({ label: dims[r.j].label, stability: round(stability[r.j], 3) })) || [] };
   const signalOut = signal ? { ...signal, usable: signal.j >= B.usable_signal_j, plan: pickPlan.id } : null;
   // Plain-language account for decision-makers, built from the same numbers (engine/decision.js).
+  const rivalNote = `Rivio's moves follow ${pack.playbook ? 'a playbook of odds that Claude wrote for each situation' : 'built-in rules of thumb for each situation'}, so these figures show how the plan holds up if Rivio behaves that way, not a forecast of what it will do. No other streamer is simulated as a separate competitor.`;
   const narrative = decisionNarrative({
     rec: recommendation, run: runInfo, plans: output, baseValue, factors, signal: signalOut, backtest, breaks: breaksOut, retention, rollout, config,
     labels: { value: 'Net revenue gain over 12 weeks', harm: 'Extra subscribers lost by week 12', horizon: '12 weeks', rival: 'Rivio' },
-    testedRange: D.testedRange,
+    testedRange: D.testedRange, rivalPaths: D.rivalPaths, rivalNote,
   });
   console.log('  narrative:', narrative.headline);
   writeJSON(QUICK ? 'data/results/quick_decision_streaming.json' : 'data/results/decision_streaming.json', {
     created: new Date().toISOString(), config,
     source: { searchCreated: res.created, calibrationCreated: cal?.created, calibrationVersion: cal?.version },
     run: runInfo,
-    labels: { value: D.valueLabel, harm: D.harmLabel }, rivalPaths: D.rivalPaths, cells, allCells: D.rivalPaths.flatMap((r) => D.scenarioCells.map((c) => `${r} · ${c}`)),
+    labels: { value: D.valueLabel, harm: D.harmLabel }, rivalPaths: D.rivalPaths, rivalNote, cells, allCells: D.rivalPaths.flatMap((r) => D.scenarioCells.map((c) => `${r} · ${c}`)),
     baseValue, plans: output, factors, backtest, recommendation,
     breaks: breaksOut,
     signal: signalOut,
