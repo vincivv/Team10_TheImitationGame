@@ -3,6 +3,7 @@
 export const COMPANIES = [
   {
     id: 'streamly', kind: 'sim', pack: 'streaming', name: 'Streamly', what: 'Video streaming',
+    logo: 'netflix', logoOf: 'Netflix',
     size: '10M subscribers', question: 'Raise Standard from $12.99?', proof: 'Backtested on 3 real Netflix hikes',
     rival: 'Rivio', price: { key: 'stdNew', from: 12.99, values: [12.99, 13.99, 14.99, 15.99, 16.99, 17.99, 18.99, 19.99] },
     reasons: [['none', 'No reason'], ['costs', 'Rising costs'], ['reason', 'Better shows']],
@@ -12,6 +13,7 @@ export const COMPANIES = [
   },
   {
     id: 'gym', kind: 'sim', pack: 'gym', name: 'Ironhaus Gym', what: 'Gym membership',
+    logo: 'peloton', logoOf: 'Peloton',
     size: '2M members', question: 'Raise Standard from $39.99?', proof: 'Same laws, not separately backtested',
     rival: 'FitBox', price: { key: 'gymStd', from: 39.99, values: [39.99, 41.99, 43.99, 45.99, 47.99, 49.99] },
     reasons: [['none', 'No reason'], ['costs', 'Rising costs'], ['reason', 'New equipment']],

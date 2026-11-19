@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Mark } from './Landing.jsx';
 import { COMPANIES } from './companies.js';
+import { LOGOS } from './logos.js';
 import GeoMap, { STATE_NAME } from './GeoMap.jsx';
 import River, { STATE_COLORS } from './River.jsx';
 import Brain, { REGIONS } from './Brain.jsx';
@@ -64,6 +65,16 @@ function Icon({ name }) {
   return <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[name]}</svg>;
 }
 const Kbd = ({ k }) => <span className="kbd">{k}</span>;
+// Company tile: the real company's mark when the fictional one stands in for it, else our own icon.
+function CoAvatar({ c, sm }) {
+  const cls = `ds-avatar${sm ? ' sm' : ''} ${c.id}${c.logo ? ` brand-${c.logo}` : ''}`;
+  if (!c.logo || !LOGOS[c.logo]) return <span className={cls}><Icon name={`co_${c.id}`} /></span>;
+  return (
+    <span className={cls} title={`Stands in for ${c.logoOf}`}>
+      <svg className="bl" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={LOGOS[c.logo]} /></svg>
+    </span>
+  );
+}
 
 export default function Dashboard({ onSignOut }) {
   const [companyId, setCompanyId] = useState('streamly');
@@ -138,7 +149,7 @@ export default function Dashboard({ onSignOut }) {
 
         <div className="ds-sw">
           <button className="ds-co" onClick={() => setSwitcher((v) => !v)} aria-expanded={switcher}>
-            <span className={`ds-avatar ${co.id}`}><Icon name={`co_${co.id}`} /></span>
+            <CoAvatar c={co} />
             <span className="ds-co-t"><b>{co.name}</b><em>{co.kind === 'proof' ? 'Case study' : co.kind === 'election' ? 'Just for fun · 13,000 voters' : `${co.size}`}</em></span>
             <Kbd k={`${MOD}K`} />
           </button>
@@ -147,7 +158,7 @@ export default function Dashboard({ onSignOut }) {
               <span className="ds-menu-h">Switch company</span>
               {COMPANIES.map((c) => (
                 <button key={c.id} role="menuitem" className={c.id === companyId ? 'on' : ''} onClick={() => switchTo(c.id)}>
-                  <span className={`ds-avatar sm ${c.id}`}><Icon name={`co_${c.id}`} /></span>
+                  <CoAvatar c={c} sm />
                   <span className="ds-co-t"><b>{c.name}</b><em>{c.what}{c.kind === 'proof' ? ' · case study' : c.kind === 'election' ? ' · for fun' : ''}</em></span>
                   {c.id === companyId && <span className="ds-tick">✓</span>}
                 </button>

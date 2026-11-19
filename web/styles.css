@@ -774,6 +774,11 @@ button { font: inherit; color: inherit; }
 .ds-avatar .ic { width: 18px; height: 18px; color: #fff; }
 .ds-avatar.sm .ic { width: 15px; height: 15px; }
 .ds-avatar.d9 { background: #2b5f9e; }
+/* Real-company stand-ins (Simple Icons marks in brand colours). */
+.ds-avatar .bl { width: 18px; height: 18px; }
+.ds-avatar.sm .bl { width: 15px; height: 15px; }
+.ds-avatar.brand-netflix { background: #141414; color: #e50914; }
+.ds-avatar.brand-peloton { background: #181a1d; color: #fff; }
 
 /* election map */
 .el-o { color: #4ea3ff !important; font-style: normal; }
