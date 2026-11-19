@@ -215,16 +215,7 @@ async function doStreaming(cal) {
   // ---- stress tests: same plans, harsher worlds; does the verdict flip? ----
   const wT = world(12000);
   const P0 = streaming.defaultParams;
-  const scenarios = [
-    { key: 'base', name: 'As fitted', over: {} },
-    { key: 'wom3', name: 'Word of mouth ×3', over: { aSocial: P0.aSocial * 3, contagionK: P0.contagionK * 3 } },
-    { key: 'wom6', name: 'Word of mouth ×6', over: { aSocial: P0.aSocial * 6, contagionK: P0.contagionK * 6 } },
-    { key: 'viral', name: 'Backlash goes viral', over: { virality: 3, aBuzz: P0.aBuzz * 5, contagionK: P0.contagionK * 2 } },
-    { key: 'recession', name: 'Recession starts in week 1', over: { econStart: 1.2, downturnRisk: 1 } },
-    { key: 'vacuum', name: 'Slow news week (nothing crowds the story out)', over: { newsMu: 0 } },
-    { key: 'everyone', name: 'Every streamer hikes too', over: { industryP: 0.35 } },
-    { key: 'altfit', name: 'Rivio is a near-perfect substitute', over: { altFit: 0.9 } },
-  ];
+  const scenarios = streaming.decision.stressScenarios(P0);
   const SF = QUICK ? 6 : 40;
   const stressPlans = detail.filter((d) => !d.extrapolated && d.name !== 'Do nothing');
   const stress = scenarios.map((sc) => {

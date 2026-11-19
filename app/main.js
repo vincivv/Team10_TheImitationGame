@@ -1,6 +1,7 @@
 import { streaming } from '../packs/streaming.js';
 import { election } from '../packs/election.js';
 import { fan, bars } from './charts.js';
+import { setDecisionData, showDecision } from './decision.js';
 
 const PACKS = { streaming, election };
 const $ = (s) => document.querySelector(s);
@@ -71,7 +72,7 @@ function setPack(p) {
   $('#stage-title').textContent = ui.stageTitle; $('#stage-sub').textContent = ui.stage; $('#actor-title').textContent = ui.actor;
   S.levers = { ...pack.defaultLevers };
   renderLevers(); renderPresets(); renderProof(); renderSearch(); renderBreakpoints(); renderSegments(); renderSayDo(); renderAssumptions();
-  renderDrivers(); renderChecks(); renderStress();
+  renderDrivers(); renderChecks(); renderStress(); showDecision(p);
   $('#env-charts').innerHTML = '';
   stage.setPack(pack);
   $('#verdict').innerHTML = 'Simulating…'; $('#moves').innerHTML = ''; $('#charts').innerHTML = '';
@@ -559,11 +560,13 @@ $('#drawer-close').onclick = () => { $('#drawer').hidden = true; S.sel = null; s
 
 // ---------------- boot ----------------
 (async () => {
-  const [calibration, rs, re, ivS, ivE, verify] = await Promise.all([
+  const [calibration, rs, re, ivS, ivE, verify, decisionData] = await Promise.all([
     getJSON('../data/calibration.json'), getJSON('../data/results/streaming.json'), getJSON('../data/results/election.json'),
     getJSON('../data/interviews/streaming.json'), getJSON('../data/interviews/election.json'), getJSON('../data/results/verify.json'),
+    getJSON('../data/results/decision_streaming.json'),
   ]);
   if (calibration) Object.assign(streaming.defaultParams, calibration.mean);
+  setDecisionData(decisionData);
   S.data = { calibration, streaming: rs, election: re, ivStreaming: ivS, ivElection: ivE, verify };
   setPack('streaming');
   worker.postMessage({ type: 'init' });
