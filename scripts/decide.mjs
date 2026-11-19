@@ -8,7 +8,7 @@ import { simulate } from '../engine/core.js';
 import { lhs, mapSample } from '../engine/futures.js';
 import { prim } from '../engine/decide.js';
 import { makeRng, mix, clamp } from '../engine/rng.js';
-import { decide, limitsFromConfig, optionsFromConfig, compactBox, factorStability, bestSignal, quantileOf, rolloutPlan } from '../engine/decision.js';
+import { decide, limitsFromConfig, optionsFromConfig, compactBox, factorStability, bestSignal, quantileOf, rolloutPlan, decisionNarrative } from '../engine/decision.js';
 import { streaming } from '../packs/streaming.js';
 
 const pack = streaming, D = pack.decision;
@@ -205,15 +205,25 @@ async function main() {
   console.log('  rollout:', rollout.steps.join(' | '));
   const seconds = (Date.now() - t0) / 1000;
   const simulations = n * (plans.length + 1) + R.stress_futures * scenarios.length * (plans.length + 1) + R.retention_futures * (3 + D.actions.length);
+  const runInfo = { households: R.households, futures: n, seed: R.seed, strategiesSearched: res.all.length, testedRangeStrategies: inRange, searchFutures: res.futuresPerStrategy, shortList: plans.length, simulations, confirmationSeconds: round(tConfirm, 1), totalSeconds: round(seconds, 1), quick: QUICK };
+  const breaksOut = { target: useFailures ? 'failures' : 'weakest', definition: useFailures ? 'futures where the plan misses a limit' : `the weakest ${Math.round(B.weakest_share * 100)}% of futures by net gain`, failures: failCount, box, lines: boxText(box, dims), factors: box?.restricted.map((r) => ({ label: dims[r.j].label, stability: round(stability[r.j], 3) })) || [] };
+  const signalOut = signal ? { ...signal, usable: signal.j >= B.usable_signal_j, plan: pickPlan.id } : null;
+  // Plain-language account for decision-makers, built from the same numbers (engine/decision.js).
+  const narrative = decisionNarrative({
+    rec: recommendation, run: runInfo, plans: output, baseValue, factors, signal: signalOut, backtest, breaks: breaksOut, retention, rollout, config,
+    labels: { value: 'Net revenue gain over 12 weeks', harm: 'Extra subscribers lost by week 12', horizon: '12 weeks', rival: 'Rivio' },
+    testedRange: D.testedRange,
+  });
+  console.log('  narrative:', narrative.headline);
   writeJSON(QUICK ? 'data/results/quick_decision_streaming.json' : 'data/results/decision_streaming.json', {
     created: new Date().toISOString(), config,
     source: { searchCreated: res.created, calibrationCreated: cal?.created, calibrationVersion: cal?.version },
-    run: { households: R.households, futures: n, seed: R.seed, strategiesSearched: res.all.length, testedRangeStrategies: inRange, searchFutures: res.futuresPerStrategy, shortList: plans.length, simulations, confirmationSeconds: round(tConfirm, 1), totalSeconds: round(seconds, 1), quick: QUICK },
+    run: runInfo,
     labels: { value: D.valueLabel, harm: D.harmLabel }, rivalPaths: D.rivalPaths, cells, allCells: D.rivalPaths.flatMap((r) => D.scenarioCells.map((c) => `${r} · ${c}`)),
     baseValue, plans: output, factors, backtest, recommendation,
-    breaks: { target: useFailures ? 'failures' : 'weakest', definition: useFailures ? 'futures where the plan misses a limit' : `the weakest ${Math.round(B.weakest_share * 100)}% of futures by net gain`, failures: failCount, box, lines: boxText(box, dims), factors: box?.restricted.map((r) => ({ label: dims[r.j].label, stability: round(stability[r.j], 3) })) || [] },
-    signal: signal ? { ...signal, usable: signal.j >= B.usable_signal_j, plan: pickPlan.id } : null,
-    stress, retention, rollout,
+    breaks: breaksOut,
+    signal: signalOut,
+    stress, retention, rollout, narrative,
   });
   console.log(`decision run done in ${seconds.toFixed(0)}s: ${simulations.toLocaleString()} simulations`);
 }

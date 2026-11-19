@@ -303,8 +303,87 @@ export function rolloutPlan(rec, signal, planName = (id) => id) {
     steps.push(cohort >= 1 ? `Launch ${planName(rec.pickId)} to everyone.` : `Launch ${planName(rec.pickId)} to ${Math.round(cohort * 100)}% of members first (one billing cohort${rec.action === 'pilot' ? ' or one region' : ''}).`);
     if (signal && signal.usable) steps.push(`Kill switch: if ${signal.label} ${signal.dir > 0 ? 'rises above' : 'falls below'} ${signal.unit === 'pct' ? (signal.threshold * 100).toFixed(2) + '%' : signal.threshold.toFixed(2)}, stop the rollout (in the simulations this flags ${Math.round(signal.detection * 100)}% of bad futures, with ${Math.round(signal.falseAlarm * 100)}% false alarms).`);
     else steps.push('No early signal is reliable enough for an automatic kill switch; review the first full month of churn before expanding.');
-    if (cohort < 1) steps.push('Expand to everyone only if the kill switch has not fired by the end of month 1.');
+    if (cohort < 1) steps.push(signal && signal.usable ? 'Expand to everyone only if the kill switch has not fired by the end of month 1.' : 'Expand to everyone only if the month-1 review shows cancellations, downgrades and switching within the simulated range.');
     for (const w of rec.stress?.worlds?.filter((x) => x.breaks) || []) steps.push(`If it looks like "${w.name}": switch to ${w.fallbackId ? planName(w.fallbackId) : 'keeping the current price'}.`);
   }
   return { cohort, steps };
+}
+
+/**
+ * Plain-language account of a decision run: what was simulated, what it found, the main risks, and what
+ * decision-makers should and should not do. Built only from the run's own numbers, so the words always match
+ * the data. Shares of futures are simulation results, not real-world odds.
+ */
+export function decisionNarrative(ctx) {
+  const { rec, run = {}, plans = [], baseValue = [], factors = null, signal = null, backtest = null, breaks = null, retention = null, rollout = null, config = null } = ctx;
+  const labels = { value: 'Net gain', harm: 'Extra members lost', horizon: '12 weeks', rival: 'the rival', ...(ctx.labels || {}) };
+  const money = (v) => `${v < 0 ? '-' : ''}$${Math.abs(v / 1e6).toFixed(1)}M`;
+  const share = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
+  const proper = [labels.rival, ...(ctx.properNouns || [])].filter(Boolean);
+  const lower = (t) => (proper.some((w) => t.startsWith(w)) ? t : t.charAt(0).toLowerCase() + t.slice(1));
+  const why = { stability: 'the pick changes when the futures are resampled', rules: 'other decision rules prefer a different plan', sensitivity: 'it does not hold if real losses are higher than simulated', backtest: 'the backtest against real price changes is not well calibrated', stress: 'it breaks in at least one harsh stress world' };
+  const nameOf = (id) => plans.find((p) => p.id === id)?.name || id;
+  const words = { roll_out: 'Roll out', stage: 'Stage it', pilot: 'Pilot first', hold: 'Hold' };
+  const pick = rec.scores.find((s) => s.id === rec.pickId) || null;
+  const n = baseValue.length || run.futures || 0;
+  const failing = rec.tests.filter((t) => !t.pass);
+  const time = run.totalSeconds ? (run.totalSeconds < 120 ? `${Math.round(run.totalSeconds)} seconds` : `about ${Math.round(run.totalSeconds / 60)} minutes`) : null;
+
+  const headline = `${words[rec.action] || rec.action}${pick ? `: ${nameOf(rec.pickId)}` : ''} · ${rec.grade} confidence`;
+  const summary = !pick
+    ? 'No plan cleared every limit in enough simulated futures. Keep the current price, then redesign the plan or the retention package and run the analysis again.'
+    : rec.action === 'roll_out'
+      ? `The plan cleared every limit in ${share(pick.passShare, 1)} of simulated futures and passed every confidence test, so a full rollout is supported.`
+      : `The plan cleared every limit in ${share(pick.passShare, 1)} of simulated futures, but ${failing.length} of ${rec.tests.length} confidence tests failed. ${rec.action === 'pilot' ? 'Test it on a small group before any wider rollout.' : 'Roll it out to one billing cohort first, then decide on the rest.'}`;
+
+  const simulated = [];
+  if (run.strategiesSearched) simulated.push(`Screened ${run.strategiesSearched.toLocaleString()} strategies on ${run.searchFutures} simulated futures each, then re-tested the best ${run.shortList} on ${run.futures.toLocaleString()} fresh futures with ${run.households.toLocaleString()} simulated households over ${labels.horizon}.`);
+  const dims = (factors?.dims || []).slice(0, factors?.sampled ?? 0).map((d) => lower(d.label));
+  simulated.push(`Each future draws different uncertain conditions${dims.length ? `, such as ${dims.slice(0, 4).join(', ')}` : ''}. Every plan is compared with a no-change version of the same future, so the difference is caused by the plan.`);
+  const extras = [rec.stress ? `${rec.stress.total} harsh stress worlds` : null, retention ? `${retention.futures} paired futures for each retention action` : null].filter(Boolean);
+  if (extras.length || run.simulations) simulated.push(`${extras.length ? `It also ran ${extras.join(' and ')}. ` : ''}${run.simulations ? `In total, ${run.simulations.toLocaleString()} simulations${time ? ` took ${time}` : ''}.` : ''}`.trim());
+
+  const results = [];
+  if (pick) {
+    results.push(`${labels.value}: median ${money(pick.p50)}, with most futures between ${money(pick.p10)} and ${money(pick.p90)}.`);
+    results.push(`${labels.harm}: median ${pick.harmP50.toFixed(2)}%, and ${pick.harmP90.toFixed(2)}% in the hardest 10% of futures.`);
+    results.push(`Cleared every limit in ${Math.round(pick.passShare * n).toLocaleString()} of ${n.toLocaleString()} simulated futures.`);
+    results.push(`${rec.agreement} of ${rec.rules.length} decision rules chose this plan${rec.stability ? `, and resampling the futures gave the same pick ${share(rec.stability.share)} of the time` : ''}.`);
+    if (rec.headToHead) results.push(`Against the runner-up, ${nameOf(rec.headToHead.againstId)}, it earned at least as much in ${share(rec.headToHead.winShare)} of futures, by ${money(rec.headToHead.meanDifference)} on average.`);
+  }
+
+  const risks = [];
+  for (const s of (rec.sensitivity || []).filter((x) => !x.holds)) {
+    if (s.label.startsWith('Harm ×')) risks.push(`If real losses are ${s.label.slice(6)} times the simulated level (the backtest's own month-1 error), the plan clears the limits in only ${share(s.passShare ?? 0)} of futures.`);
+    else risks.push(`The pick changes when only this part of the range is used: ${lower(s.label)}.`);
+  }
+  for (const w of rec.stress?.worlds?.filter((x) => x.breaks) || []) risks.push(`In the "${w.name}" stress world, the plan ${w.mean < 0 ? `loses ${money(-w.mean)} on average` : `averages ${money(w.mean)}`} and clears the limits in ${share(w.passShare ?? 0)} of futures.`);
+  if (backtest && Number.isFinite(backtest.coverage)) risks.push(`In held-out backtests, ${Math.round(backtest.coverage * backtest.nPoints)} of ${backtest.nPoints} real data points fell inside the stated range${Number.isFinite(backtest.meanAbsErrMonth1Pts) ? `, and the month-1 churn error averaged ${backtest.meanAbsErrMonth1Pts.toFixed(2)} points` : ''}.`);
+  if (breaks?.box && breaks.lines?.length && breaks.box.baseRate && breaks.box.density / breaks.box.baseRate >= 1.5) risks.push(`${breaks.target === 'failures' ? 'Failures' : 'The weakest futures'} cluster when ${breaks.lines.map(lower).join(' and ')} (${share(breaks.box.density)} of those futures, against ${share(breaks.box.baseRate)} overall).`);
+  if (signal && !signal.usable) risks.push(`No early signal is reliable. The best one, ${signal.label}, catches ${share(signal.detection)} of weak futures with ${share(signal.falseAlarm)} false alarms.`);
+
+  const doList = [], dontList = [];
+  if (rollout?.steps?.length) doList.push(...rollout.steps);
+  if (pick && rec.action !== 'roll_out') doList.push('Keep a comparison group on the current price, so the test measures the real effect of the change.');
+  if (pick && rec.action !== 'roll_out') doList.push(`In the month-1 review, compare cancellations, downgrades and switches to ${labels.rival} in the test group with the comparison group.`);
+  const segs = retention?.segments || [];
+  if (segs.length) {
+    const best = segs.map((g) => g.actions?.[0]).filter((a) => a && a.netValuePerHousehold > 0);
+    const counts = {}; for (const a of best) counts[a.label] = (counts[a.label] || 0) + 1;
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    const exposed = [...segs].sort((a, b) => (b.shareOfPushedOut || 0) - (a.shareOfPushedOut || 0))[0];
+    if (top) doList.push(`Use "${top[0]}": it adds the most net value in ${top[1]} of ${segs.length} customer groups. The most exposed group is ${lower(exposed.name)}, with ${share(exposed.shareOfPushedOut || 0)} of the members the plan pushes out.`);
+    const losing = (segs[0].actions || []).filter((a) => segs.every((g) => (g.actions.find((x) => x.id === a.id)?.netValueTotal ?? 1) <= 0));
+    for (const a of losing) dontList.push(`Don't rely on "${a.label}" to keep members: in the simulation it costs more than it saves in every customer group.`);
+  }
+  if (config && config.status !== 'APPROVED') doList.push(`Approve the limits before acting: at least ${config.limits.min_gain_pct}% revenue gain, at most ${config.limits.max_harm_pct}% extra members lost, in ${share(config.limits.min_pass_share)} of futures. They are still drafts.`);
+  if (pick && rec.action !== 'roll_out') dontList.unshift(`Don't roll out to everyone yet. Confidence is ${rec.grade} because ${failing.map((t) => why[t.id] || lower(t.label)).join(', and ')}.`);
+  if (pick) dontList.push(`Don't present "${share(pick.passShare)}" as a real chance of success. It is a share of simulated futures.`);
+  if (ctx.testedRange) dontList.push(`Don't go beyond ${ctx.testedRange}. Larger increases were not checked against real price changes.`);
+  if (signal && !signal.usable) dontList.push(`Don't use ${signal.label} as an automatic stop signal. It is too weak to trigger action on its own.`);
+  dontList.push('Don\'t treat persona quotes or AI-written explanations as evidence of how many people will leave. They explain reasons, not size.');
+  dontList.push(`Don't quote full-year figures as simulated. Only ${labels.horizon} were simulated, and later months are extrapolated.`);
+  dontList.push('Don\'t change the limits after seeing results without recording who changed them and why.');
+
+  return { headline, summary, simulated, results, risks, do: doList, dont: dontList, caveat: 'These results describe simulated futures. They are not probabilities of real outcomes.' };
 }

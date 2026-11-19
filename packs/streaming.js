@@ -133,6 +133,7 @@ const decision = {
   harmLabel: 'Extra subscribers lost by week 12',
   baseline: { stdNew: 12.99, premPolicy: 'hold', adsNew: 6.99, ...NO_RETENTION },
   maxTestedPrice: 15.99,
+  testedRange: 'a +$3 Standard increase ($15.99)',
   value: (s) => s.rev12Net,
   extended: (s) => s.year1,
   harm: (s, base) => ((s.subsLost - base.subsLost) / STREAMLY_MARKET.scale) * 100,

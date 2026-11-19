@@ -1,6 +1,6 @@
 // Executive decision view. Uses the same engine/decision.js as the offline run, so moving a
 // limit recalculates the recommendation in the browser.
-import { decide, limitsFromConfig, optionsFromConfig, scorePlan, dotQuantiles, rivalMatrix, scenarioCoverage, quantileOf, rolloutPlan } from '../engine/decision.js';
+import { decide, limitsFromConfig, optionsFromConfig, scorePlan, dotQuantiles, rivalMatrix, scenarioCoverage, quantileOf, rolloutPlan, decisionNarrative } from '../engine/decision.js';
 import { dotplot } from './charts.js';
 
 const $ = (s) => document.querySelector(s);
@@ -182,6 +182,8 @@ function renderBrief(r) {
   const others = r.rules.filter((x) => x.winnerId !== r.pickId).map((x) => `${x.label}: ${planOf(x.winnerId).name}`);
   const harmStress = r.sensitivity.filter((x) => x.label.startsWith('Harm ×')).sort((a, b) => parseFloat(b.label.slice(6)) - parseFloat(a.label.slice(6)))[0];
   const plan = rolloutPlan(r, data.signal, (id) => planOf(id)?.name || id);
+  // Same plain-language account the offline run saves, recomputed for the limits on screen.
+  const story = decisionNarrative({ rec: r, run: data.run, plans: data.plans, baseValue: data.baseValue, factors: data.factors, signal: data.signal, backtest: data.backtest, breaks: samePick(r) ? data.breaks : null, retention: samePick(r) ? data.retention : null, rollout: plan, config: data.config, labels: { value: 'Net revenue gain over 12 weeks', harm: 'Extra subscribers lost by week 12', horizon: '12 weeks', rival: 'Rivio' }, testedRange: 'a +$3 Standard increase ($15.99)' });
   const acts = samePick(r) ? data.retention.segments.slice(0, 3).map((g) => { const x = bestAction(g); return `${g.name}: ${x ? `${x.label}, ${signedMoney(x.netValueTotal)} net` : 'no action adds value'}`; }) : ['Re-run the decision analysis for this plan.'];
   const li = (x) => `<li>${x}</li>`;
   $('#d-brief').innerHTML = `<div class="brief-head"><h3>One-page decision brief</h3><button class="ghost" id="d-print">Print brief</button></div>
@@ -191,7 +193,10 @@ function renderBrief(r) {
     <section><h4>Alternatives</h4><ul>${(others.length ? others : ['All challenger rules selected this plan']).map(li).join('')}${r.runnerUpId ? li(`Runner-up: ${planOf(r.runnerUpId).name}`) : ''}</ul></section>
     <section><h4>Where it breaks</h4><p>${samePick(r) ? breakLine() : 'Re-run the decision analysis for this plan.'}</p></section>
     <section><h4>What to watch</h4><p>${w.text} ${w.detail}</p></section>
-    <section><h4>Rollout plan</h4><ol>${plan.steps.map(li).join('')}</ol><p class="small muted">Owner: Head of Retention. The fallback responses themselves have not been simulated mid-course.</p></section>
+    <section><h4>What we simulated</h4><ul>${story.simulated.map(li).join('')}</ul></section>
+    <section><h4>Main risks</h4><ul>${story.risks.map(li).join('')}</ul></section>
+    <section><h4>Do</h4><ol>${story.do.map(li).join('')}</ol><p class="small muted">Owner: Head of Retention. The fallback responses themselves have not been simulated mid-course.</p></section>
+    <section><h4>Don't</h4><ul>${story.dont.map(li).join('')}</ul></section>
     <section><h4>Retention actions</h4><ul>${acts.map(li).join('')}</ul></section>
     <section><h4>Key assumptions</h4><ul>${[`Limits: ${limitText('minGainPct', limits.minGainPct)} gain, ${limitText('maxHarmPct', limits.maxHarmPct)}, ${limitText('minPassShare', limits.minPassShare)} of futures`, 'No new sign-ups are simulated', 'Year-1 figures are extrapolated from week 12', data.backtest ? `${Math.round(data.backtest.coverage * data.backtest.nPoints)} of ${data.backtest.nPoints} held-out backtest points fell inside the stated range` : ''].filter(Boolean).map(li).join('')}</ul></section></div>` : '<p>No plan clears every limit under these settings.</p>'}
     <p class="small muted">These results describe simulated futures. They are not probabilities of real outcomes.</p>`;
