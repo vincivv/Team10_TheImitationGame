@@ -12,8 +12,8 @@ export const STATE_NAME = Object.fromEntries(Object.entries(ABBR).map(([n, a]) =
 const WW = 1000, WH = 520, WSTEP = 5, F = 7, USTEP = 7;
 const ROT = [97, 0];
 // Flat Mercator, cropped to the inhabited latitudes, so the map is a clean rectangle with straight grid lines.
-const FRAME = { type: 'Polygon', coordinates: [[[-277 + 0.01, -58], [83 - 0.01, -58], [83 - 0.01, 82], [-277 + 0.01, 82], [-277 + 0.01, -58]]] };
-const PROJ = geoMercator().rotate(ROT).fitExtent([[0, 0], [WW, WH]], { type: 'MultiPoint', coordinates: [[-277 + 0.01, -58], [83 - 0.01, 82]] });
+const FRAME = { type: 'Polygon', coordinates: [[[-277 + 0.01, -56], [83 - 0.01, -56], [83 - 0.01, 76], [-277 + 0.01, 76], [-277 + 0.01, -56]]] };
+const PROJ = geoMercator().rotate(ROT).fitExtent([[0, 0], [WW, WH]], { type: 'MultiPoint', coordinates: [[-277 + 0.01, -56], [83 - 0.01, 76]] });
 const LABELS = ['Canada', 'Mexico', 'Brazil', 'Argentina', 'Russia', 'China', 'India', 'Australia', 'Greenland', 'Algeria', 'Dem. Rep. Congo', 'Kazakhstan', 'Saudi Arabia', 'Indonesia'];
 
 let GEO = null;
@@ -23,8 +23,9 @@ function geo() {
   const countries = feature(world, world.objects.countries).features.filter((f) => f.id !== '010');
   const shapes = countries.map((f) => ({ name: f.properties.name, us: f.id === '840', path: new Path2D(P(f)), c: PROJ(geoCentroid(f)) }));
   const borders = new Path2D(P(mesh(world, world.objects.countries, (a, b) => a !== b)));
-  const grat = new Path2D(P(geoGraticule().extent([[-180, -58], [180, 82]]).step([10, 10])()));
-  const [[fx0, fy0], [fx1, fy1]] = P.bounds({ type: 'MultiPoint', coordinates: [[-277 + 0.01, -58], [83 - 0.01, 82]] });
+  const coast = new Path2D(P(mesh(world, world.objects.countries, (a, b) => a === b)));
+  const grat = new Path2D(P(geoGraticule().extent([[-180, -56], [180, 76]]).step([10, 10])()));
+  const [[fx0, fy0], [fx1, fy1]] = P.bounds({ type: 'MultiPoint', coordinates: [[-277 + 0.01, -56], [83 - 0.01, 76]] });
   const sphere = new Path2D(); sphere.rect(fx0, fy0, fx1 - fx0, fy1 - fy0);
   // land dots: texture inside every country
   const c = document.createElement('canvas'); c.width = WW; c.height = WH;
@@ -53,7 +54,7 @@ function geo() {
     if (ui[o + 3] > 200 && ui[o + 2] === 7 && l48[ui[o] - 1]) udots.push({ x: x0 + x / F, y: y0 + y / F, s: l48[ui[o] - 1].abbr });
   }
   const hit = document.createElement('canvas').getContext('2d');
-  GEO = { frame: { x0: fx0, y0: fy0, x1: fx1, y1: fy1 }, shapes, borders, grat, sphere, wdots, udots, statePaths, stateBorders, hit, box: { x0, y0, x1, y1 } };
+  GEO = { frame: { x0: fx0, y0: fy0, x1: fx1, y1: fy1 }, shapes, borders, coast, grat, sphere, wdots, udots, statePaths, stateBorders, hit, box: { x0, y0, x1, y1 } };
   return GEO;
 }
 
@@ -100,16 +101,17 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
       const px = 1 / k;
       ctx.globalAlpha = intro;
-      ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(G.sphere);
-      ctx.strokeStyle = 'rgba(13,16,17,0.09)'; ctx.lineWidth = px; ctx.stroke(G.grat);
+      ctx.save(); ctx.clip(G.sphere);
+      ctx.strokeStyle = 'rgba(13,16,17,0.08)'; ctx.lineWidth = px; ctx.stroke(G.grat);
       
       const wa = 1 - clamp((p - 0.4) / 0.45);
       for (const s of G.shapes) {
         const isHover = hv && ((s.us && hv === 'US') || hv === 'C:' + s.name);
-        ctx.fillStyle = s.us ? (isHover ? 'rgba(255,77,0,0.32)' : `rgba(255,77,0,${0.18 * wa + 0.04})`) : isHover ? 'rgba(13,16,17,0.12)' : 'rgba(13,16,17,0.055)';
+        ctx.fillStyle = s.us ? (isHover ? 'rgba(255,77,0,0.55)' : `rgba(255,77,0,${0.38 * wa + 0.04})`) : isHover ? 'rgba(13,16,17,0.2)' : 'rgba(13,16,17,0.11)';
         ctx.fill(s.path);
       }
-      ctx.strokeStyle = 'rgba(13,16,17,0.42)'; ctx.lineWidth = 0.7 * px; ctx.stroke(G.borders);
+      ctx.strokeStyle = 'rgba(13,16,17,0.55)'; ctx.lineWidth = 0.8 * px; ctx.stroke(G.coast);
+      ctx.strokeStyle = 'rgba(13,16,17,0.3)'; ctx.lineWidth = 0.6 * px; ctx.stroke(G.borders);
       const us = G.shapes.find((s) => s.us);
       ctx.strokeStyle = `rgba(255,77,0,${0.5 + 0.5 * wa})`; ctx.lineWidth = 1.6 * px; ctx.stroke(us.path);
 
@@ -127,18 +129,11 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
         const focus = G.statePaths.find((sp) => sp.abbr === (hv && hv.length === 2 ? hv : sel));
         if (focus) { ctx.strokeStyle = '#ff4d00'; ctx.lineWidth = 2.2 * px; ctx.stroke(focus.path); }
       }
+      ctx.restore();
 
       // ---- dot layer, drawn in screen pixels
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (wa > 0) {
-        const r = Math.min(3.2, Math.max(1, WSTEP * k * 0.24)) * intro, land = new Path2D(), usd = new Path2D();
-        for (const d of G.wdots) {
-          const X = ox + d.x * k, Y = oy + d.y * k;
-          if (X < -6 || X > W + 6 || Y < -6 || Y > H + 6) continue;
-          (d.us ? usd : land).moveTo(X + r, Y); (d.us ? usd : land).arc(X, Y, r, 0, 6.2832);
-        }
-        ctx.globalAlpha = wa * 0.5; ctx.fillStyle = '#5f686b'; ctx.fill(land);
-        ctx.globalAlpha = wa; ctx.fillStyle = hv === 'US' ? '#ff4d00' : '#0d1011'; ctx.fill(usd);
         // country labels
         ctx.globalAlpha = wa * 0.7; ctx.fillStyle = '#4a5356'; ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
         for (const s of G.shapes) if (LABELS.includes(s.name) && s.c) ctx.fillText(s.name.toUpperCase(), ox + s.c[0] * k, oy + s.c[1] * k);
