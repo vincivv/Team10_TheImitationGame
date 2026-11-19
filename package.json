@@ -5,7 +5,8 @@
   "scripts": {
     "serve": "node --env-file-if-exists=.env server.mjs",
     "precompute": "node scripts/precompute.mjs",
-    "test": "node scripts/verify.mjs",
+    "decide": "node scripts/decide.mjs",
+    "test": "node scripts/verify.mjs && node scripts/verify_decision.mjs",
     "calibrate": "node scripts/calibrate.mjs"
   },
   "dependencies": {

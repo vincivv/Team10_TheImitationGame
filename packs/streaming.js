@@ -116,9 +116,83 @@ function sampleAction(probs, u0) {
   return last;
 }
 
+const NO_RETENTION = { framing: 'none', grandfather: 'none', saveOffer: 'none', contentDrop: 'none' };
+const money = (v) => `$${v.toFixed(2)}`;
+const OFFER_NAMES = { targeted: '50%-off save offer', downgrade: 'ad-plan offer', ladder: 'ad-plan offer, then 50% off' };
+
+// How this scenario plugs into the generic decision layer (engine/decision.js).
+const decision = {
+  valueLabel: 'Net revenue gain over 12 weeks',
+  harmLabel: 'Extra subscribers lost by week 12',
+  baseline: { stdNew: 12.99, premPolicy: 'hold', adsNew: 6.99, ...NO_RETENTION },
+  maxTestedPrice: 15.99,
+  value: (s) => s.rev12Net,
+  extended: (s) => s.year1,
+  harm: (s, base) => ((s.subsLost - base.subsLost) / STREAMLY_MARKET.scale) * 100,
+  rivalPaths: ['Holds', 'Raises price', 'Cuts price', 'Runs a promotion', 'Competes on ads or shows'],
+  rivalPath(actorLog) {
+    const moves = actorLog.map((m) => m.action);
+    const change = moves.filter((a) => a === 'follow_up').length - moves.filter((a) => a === 'price_cut').length;
+    if (moves.some((a) => a === 'promo' || a === 'bundle')) return 3;
+    if (change < 0) return 2;
+    if (moves.some((a) => a === 'ad_blitz' || a === 'content_drop')) return 4;
+    return change > 0 ? 1 : 0;
+  },
+  scenarioCell(params) {
+    const economy = params.econStart < 0 ? 'easy budgets' : params.econStart < 0.5 ? 'tight budgets' : 'stressed budgets';
+    return `${economy} · ${params.virality < 1.25 ? 'contained backlash' : 'viral backlash'}`;
+  },
+  scenarioCells: ['easy budgets', 'tight budgets', 'stressed budgets'].flatMap((e) => ['contained backlash', 'viral backlash'].map((b) => `${e} · ${b}`)),
+  signals: (run) => [
+    { key: 'churnM1', label: 'month-1 churn', unit: 'pct', value: run.summary.months[0] },
+    { key: 'cancel2', label: 'week-2 cancellations', unit: 'pct', value: run.series[1].cancelRate },
+    { key: 'buzz3', label: 'week-3 social buzz', unit: 'idx', value: run.series[2].buzz },
+    { key: 'press1', label: 'week-1 press heat', unit: 'idx', value: run.series[0].press },
+  ],
+  describe(l) {
+    const parts = [`Standard ${money(l.stdNew)}`, l.premPolicy === 'follow' && l.stdNew > 12.99 ? 'Premium rises' : 'Premium held', `ad plan ${money(l.adsNew)}`];
+    if (l.framing === 'reason') parts.push('reason given');
+    if (l.grandfather !== 'none') parts.push('long-time members delayed');
+    if (l.saveOffer !== 'none') parts.push(OFFER_NAMES[l.saveOffer]);
+    if (l.contentDrop !== 'none') parts.push('tentpole show');
+    return parts.join(' · ');
+  },
+  shortName(l) {
+    const parts = [`+$${Math.round(l.stdNew - 12.99)} Standard`];
+    if (l.adsNew > 6.99) parts.push(`ad plan ${money(l.adsNew)}`);
+    if (l.framing === 'reason') parts.push('reason given');
+    if (l.saveOffer !== 'none') parts.push(OFFER_NAMES[l.saveOffer]);
+    if (l.contentDrop !== 'none') parts.push('tentpole show');
+    return parts.join(', ');
+  },
+  noRetention: NO_RETENTION,
+  actions: [
+    { id: 'targeted', label: '50%-off save offer', levers: { saveOffer: 'targeted' } },
+    { id: 'downgrade', label: 'Ad-plan offer when cancelling', levers: { saveOffer: 'downgrade' } },
+    { id: 'ladder', label: 'Ad-plan offer, then 50% off', levers: { saveOffer: 'ladder' } },
+    { id: 'reason', label: 'Explain the price rise', levers: { framing: 'reason' } },
+    { id: 'show', label: 'Tentpole show in week 3', levers: { contentDrop: 'week3' } },
+  ],
+  segments: ['Loyal, tighter budget', 'Loyal, more room', 'Content rotators, tighter budget', 'Content rotators, more room', 'Serial churners, tighter budget', 'Serial churners, more room'],
+  segment: (ctx, i) => ctx.data.type[i] * 2 + (ctx.world.income[i] < 50000 ? 0 : 1),
+  outcome: (ctx, i) => ({ lost: ctx.state.s[i] >= ctx.T, left: ctx.state.everCancel[i] === 1, paid: ctx.state.paid[i] }),
+  fixedCost: (ctx) => ctx.env.contentCost,
+  stressScenarios: (P0) => [
+    { key: 'base', name: 'As fitted', over: {} },
+    { key: 'wom3', name: 'Word of mouth ×3', over: { aSocial: P0.aSocial * 3, contagionK: P0.contagionK * 3 } },
+    { key: 'wom6', name: 'Word of mouth ×6', over: { aSocial: P0.aSocial * 6, contagionK: P0.contagionK * 6 } },
+    { key: 'viral', name: 'Backlash goes viral', over: { virality: 3, aBuzz: P0.aBuzz * 5, contagionK: P0.contagionK * 2 } },
+    { key: 'recession', name: 'Recession starts in week 1', over: { econStart: 1.2, downturnRisk: 1 } },
+    { key: 'vacuum', name: 'Slow news week (nothing crowds the story out)', over: { newsMu: 0 } },
+    { key: 'everyone', name: 'Every streamer hikes too', over: { industryP: 0.35 } },
+    { key: 'altfit', name: 'Rivio is a near-perfect substitute', over: { altFit: 0.9 } },
+  ],
+};
+
 export const streaming = {
   id: 'streaming',
   name: 'Streamly price change',
+  decision,
   weeks: 12,
   market: STREAMLY_MARKET,
   network: { k: 10, rewire: 0.1 },
@@ -276,7 +350,7 @@ export const streaming = {
       s: new Uint8Array(n), ref: new Float32Array(n), H: new Float32Array(n), aF: new Float32Array(n), aS: new Float32Array(n),
       W: new Float32Array(n), scale: new Float32Array(n), change: new Uint8Array(n), since: new Int16Array(n), reason: new Uint8Array(n),
       prev: new Uint8Array(n), holds: new Uint8Array(n), everCancel: new Uint8Array(n), downgraded: new Uint8Array(n), intent: new Uint8Array(n),
-      leftAt: new Int16Array(n).fill(-1), offered: new Uint8Array(n),
+      leftAt: new Int16Array(n).fill(-1), offered: new Uint8Array(n), paid: new Float64Array(n),
     });
     const cum = []; market.mix.reduce((a, m, k) => (cum[k] = a + m), 0);
     let wsum = 0;
@@ -471,7 +545,7 @@ export const streaming = {
             // b) targeted 50%-off month for long-tenure or premium members
             if (!kept && (offer === 'targeted' || offer === 'ladder') && (data.tenure[i] >= 12 || s === T - 1)) {
               const vKeep = V[0] + (0.5 * pFuture) / sc;
-              if (u(i, t, P.SAVE) < sigmoid((vKeep - V[ci]) / params.tau)) { c = s; env.saves += w; env.saveCost += w * 0.5 * pFuture; }
+              if (u(i, t, P.SAVE) < sigmoid((vKeep - V[ci]) / params.tau)) { c = s; env.saves += w; env.saveCost += w * 0.5 * pFuture; st.paid[i] -= 0.5 * pFuture; }
             }
           }
           if (c === T || c === T + 1) { st.intent[i] = c === T ? 1 : 2; if (u(i, t, P.PROC) < actProb(data.inertU[i] < ctx.laws.inertShare, billWeek || t === 0, ctx.laws)) { st.intent[i] = 0; cancel(ctx, i, 1, c === T + 1); continue; } c = s; }
@@ -514,7 +588,8 @@ export const streaming = {
       byTier[s] += w;
       if (s < T) {
         const p = t >= st.change[i] ? tiers[s].new : tiers[s].old;
-        rev += (w * (p + (tiers[s].ads ? adArpu : 0)) * 12) / 52; sub += w; anger += w * (st.aF[i] + st.aS[i]);
+        const weekly = ((p + (tiers[s].ads ? adArpu : 0)) * 12) / 52;
+        rev += w * weekly; st.paid[i] += weekly; sub += w; anger += w * (st.aF[i] + st.aS[i]);
       }
     }
     const k = ctx.wscale;
@@ -538,7 +613,8 @@ export const streaming = {
     const year1 = rev12 + endRev * Math.max(0, 52 - s.length) - ctx.env.contentCost;
     const months = monthlyChurn(s, ctx.subs0);
     return {
-      rev12, rev12Net: rev12 - ctx.env.contentCost, year1, endSubs: s[s.length - 1].subs, subsLost: ctx.subs0 - s[s.length - 1].subs,
+      rev12, rev12Net: rev12 - ctx.env.contentCost, contentCost: ctx.env.contentCost,
+      year1, endSubs: s[s.length - 1].subs, subsLost: ctx.subs0 - s[s.length - 1].subs,
       peakChurn: Math.max(...months), months, rivioGain: s[s.length - 1].rivio,
       downgrades: s.reduce((a, r) => a + r.downgrades, 0), saves: s.reduce((a, r) => a + r.saves, 0),
       offerDowngrades: s.reduce((a, r) => a + r.offerDowngrades, 0),

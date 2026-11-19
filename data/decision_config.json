@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "status": "DRAFT",
+  "approved_by": null,
+  "approved_at": null,
+  "note": "Draft limits. Preliminary results were seen before they were set, so they are not blind. The harm limit is anchored on public Netflix January 2025 churn figures; the team must approve or change these values.",
+  "limits": {
+    "min_gain_pct": 5,
+    "max_harm_pct": 1.5,
+    "min_pass_share": 0.9,
+    "worst_tail_floor": 0
+  },
+  "confidence": {
+    "bootstrap": 500,
+    "seed": 20261118,
+    "stability_min": 0.8,
+    "rule_agreement_min": 3,
+    "tie_tolerance": 0.01,
+    "harm_stress": [0.6, 1.5],
+    "backtest_min_coverage": 0.6
+  },
+  "run": {
+    "households": 20000,
+    "futures": 1000,
+    "seed": 900001,
+    "search_ties": 3,
+    "safest_from_top": 50,
+    "stress_households": 12000,
+    "stress_futures": 40,
+    "stress_seed": 55,
+    "retention_futures": 60,
+    "retention_seed": 900501
+  },
+  "where_it_breaks": {
+    "min_failures": 50,
+    "max_factors": 3,
+    "stability_resamples": 100,
+    "weakest_share": 0.1,
+    "usable_signal_j": 0.25
+  },
+  "coverage": {
+    "min_futures_per_cell": 5
+  }
+}

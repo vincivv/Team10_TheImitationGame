@@ -140,11 +140,11 @@ Sources: Roberto et al., JAMA 2019; Petimar et al. 2022; Powell & Leider 2020/20
   - keyed randomness (every draw is a hash of seed, person, week and purpose, so twin futures share luck);
   - population and raking, network and mind loop;
   - the **environment layer** (`environment.js`): a library of process shapes that packs configure as data (drift with jumps, regime switching, self-exciting buzz, step-ups, custom);
-  - the weekly loop, futures, search + PRIM, and ABC.
-- `packs/`: `streaming.js`, `election.js`. A pack defines states, levers, environment processes, events, actors, metrics and uncertainties.
-- `scripts/verify.mjs` (`npm test`): engine self-checks. These cover determinism, conservation, "no hike means no price effect", higher prices never keeping more people, twins sharing the outside world and each person's luck, environment bounds and directions.
-- `scripts/`: data extraction (Python/pyarrow), Claude precompute (playbooks, headlines, 240 persona interviews, ≈$3), `calibrate.mjs` (parallel twin-paired ABC), `precompute.mjs` (parallel search, attribution, stress tests; `QUICK=1` for a smoke run).
-- `app/`: the cockpit (vanilla JS, Canvas 2D, SVG). `server.mjs` serves it, plus one live `/api/interview` endpoint.
+  - the weekly loop, futures, search + PRIM, ABC, and the **decision layer** (`decision.js`).
+- `packs/`: `streaming.js`, `election.js`. A pack defines states, levers, environment processes, events, actors, metrics and uncertainties. The Streamly pack also defines how its results connect to the decision layer.
+- `scripts/verify.mjs` and `scripts/verify_decision.mjs` (`npm test`): engine and decision checks. These cover determinism, conservation, "no hike means no price effect", higher prices never keeping more people, twins sharing the outside world and each person's luck, environment bounds and directions, hand-calculated decision cases, and whether the saved recommendation can be reproduced.
+- `scripts/`: data extraction (Python/pyarrow), Claude precompute (playbooks, headlines, 240 persona interviews, ≈$3), `calibrate.mjs` (parallel twin-paired ABC), `precompute.mjs` (parallel search, attribution, stress tests; `QUICK=1` for a smoke run), and `decide.mjs` (rule-based short list, 1,000 fresh confirmation futures, stress tests, retention twins and failure patterns).
+- `app/`: the cockpit (vanilla JS, Canvas 2D, SVG), including the executive decision view in `decision.js`. `server.mjs` serves it, plus one live `/api/interview` endpoint.
 - Model: Claude Opus 5.5 with structured outputs. Every LLM output is cached with a rule-based fallback, so reruns are free and the demo never waits on an API.
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for the decisions and trade-offs, written before the code.
@@ -156,7 +156,7 @@ npm install
 ```bash
 npm run serve
 ```
-Then open http://localhost:5173. To check the engine, run `npm test` (21 self-checks). To rebuild everything, run `npm run calibrate`, then `npm run precompute`. Put `ANTHROPIC_API_KEY=...` in `.env` for live interviews; everything else works without it.
+Then open http://localhost:5173. To check the project, run `npm test`. To rebuild everything, run `npm run calibrate`, `npm run precompute`, then `npm run decide`. Decision limits live in `data/decision_config.json`. Put `ANTHROPIC_API_KEY=...` in `.env` for live interviews; everything else works without it.
 
 ## Day to day, and what it needs to go live
 - **Use:** a pricing or campaign team sets levers, presses Simulate (≈3 s, in the browser), reads the range, the breakpoints and the signpost, and interviews the people who left.
