@@ -306,12 +306,29 @@ function drawFutures(ctx, el, W, H) {
   if (prog >= 1) { const [ex, ey] = paths[best][steps]; dot(ctx, ex, ey, 5, mix(1), fade); }
 }
 
+/* ---------- live numbers from the engine's own result files ---------- */
+const getData = async (p) => { try { const r = await fetch('/data/' + p); return r.ok ? r.json() : null; } catch { return null; } };
+function useEngineNumbers() {
+  const [n, setN] = useState(null);
+  useEffect(() => {
+    Promise.all([getData('calibration.json'), getData('results/decision_streaming.json')]).then(([cal, dec]) => {
+      const out = {};
+      if (cal?.blind && cal?.real?.jan2025) out.proof = [0, 1].map((i) => ({ m: `Month ${i + 1}`, real: cal.real.jan2025.excess[i], sim: cal.blind[i].p50 * 100 }));
+      const r = dec?.recommendation, sc = r && r.scores.find((x) => x.id === r.pickId);
+      if (sc) out.pay = { word: { pilot: 'PILOT IT', stage: 'STAGE IT', roll_out: 'ROLL OUT', hold: 'HOLD' }[r.action] || String(r.action).toUpperCase(), gain: sc.p50 / 1e6, harm: sc.harmP50, pass: sc.passShare * 100, futures: dec.run?.futures || 1000 };
+      setN(out);
+    });
+  }, []);
+  return n;
+}
+
 /* ---------- 3. proof: engine vs reality, Netflix Jan 2025 ---------- */
 function Proof() {
   const ref = useRef(null);
   const seen = useInView(ref, 0.4);
-  const rows = [{ m: 'Month 1', real: 0.7, sim: 0.81 }, { m: 'Month 2', real: 0.5, sim: 0.52 }];
-  const max = 0.9;
+  const live = useEngineNumbers();
+  const rows = live?.proof || [{ m: 'Month 1', real: 0.7, sim: 0.81 }, { m: 'Month 2', real: 0.5, sim: 0.52 }];
+  const max = Math.max(...rows.flatMap((r) => [r.real, r.sim])) * 1.12;
   return (
     <div ref={ref} className={`lp-proof ${seen ? 'in' : ''}`}>
       {rows.map((r, i) => (
@@ -344,14 +361,16 @@ function CountUp({ to, decimals = 0, prefix = '', suffix = '', run }) {
 function Payoff() {
   const ref = useRef(null);
   const seen = useInView(ref, 0.4);
+  const live = useEngineNumbers();
+  const p = live?.pay || { word: 'STAGE IT', gain: 46.6, harm: 0.11, pass: 100, futures: 1000 };
   return (
     <div ref={ref} className={`lp-pay ${seen ? 'in' : ''}`}>
       <h2>A decision, not a guess.</h2>
-      <div className="lp-verdict">STAGE IT</div>
+      <div className="lp-verdict">{p.word}</div>
       <div className="lp-nums">
-        <div><b className="o"><CountUp to={46.6} decimals={1} prefix="+$" suffix="M" run={seen} /></b><span>12-week revenue gain</span></div>
-        <div><b><CountUp to={0.11} decimals={2} suffix="%" run={seen} /></b><span>extra subscribers lost</span></div>
-        <div><b><CountUp to={100} suffix="%" run={seen} /></b><span>of 1,000 futures pass</span></div>
+        <div><b className="o"><CountUp to={p.gain} decimals={1} prefix="+$" suffix="M" run={seen && !!live} /></b><span>12-week revenue gain</span></div>
+        <div><b><CountUp to={p.harm} decimals={2} suffix="%" run={seen && !!live} /></b><span>extra subscribers lost</span></div>
+        <div><b><CountUp to={p.pass} suffix="%" run={seen && !!live} /></b><span>of {p.futures.toLocaleString()} futures pass</span></div>
       </div>
     </div>
   );
