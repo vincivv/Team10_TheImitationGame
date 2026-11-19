@@ -67,14 +67,18 @@ const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const fmtCoord = (v, pos, neg) => `${Math.abs(v).toFixed(2)}°${v >= 0 ? pos : neg}`;
 
-export default function GeoMap({ values, selected, onSelect, cities, level, onLevel, height = 520, padRight = 0, padTop = 0 }) {
+// diverging ramp for elections: red (Hale) <- grey -> blue (Ortiz); v is Ortiz's two-party share
+const DIV_R = [255, 77, 31], DIV_G = [80, 90, 94], DIV_B = [78, 163, 255];
+const divCol = (v) => { const t = Math.min(1, Math.abs(v - 0.5) / 0.07), C = v >= 0.5 ? DIV_B : DIV_R; return `rgb(${C.map((c, j) => Math.round(DIV_G[j] + (c - DIV_G[j]) * t)).join(',')})`; };
+
+export default function GeoMap({ values, selected, onSelect, cities, level, onLevel, height = 520, padRight = 0, padTop = 0, diverging = false, usOnly = false }) {
   const cv = useRef(null);
   const [hover, setHover] = useState(null);
   const G = useMemo(() => geo(), []);
   const z = useRef({ p: level === 'us' ? 1 : 0, from: 0, to: level === 'us' ? 1 : 0, t0: 0 });
   const live = useRef({});
   const mouse = useRef(null);
-  live.current = { values, selected, hover, cities };
+  live.current = { values, selected, hover, cities, diverging };
   const range = useMemo(() => { const v = Object.values(values || {}).filter((x) => x != null); return v.length ? [Math.min(...v), Math.max(...v)] : [0, 1]; }, [values]);
   const cam = useRef(null);
 
@@ -96,7 +100,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       const cx = fcx + ((box.x0 + box.x1) / 2 - fcx) * p, cy = fcy + ((box.y0 + box.y1) / 2 - fcy) * p;
       const ox = Wv / 2 - cx * k, oy = padTop + Hv / 2 - cy * k;
       cam.current = { k, ox, oy, p };
-      const { values: vals, selected: sel, hover: hv, cities: cts } = live.current;
+      const { values: vals, selected: sel, hover: hv, cities: cts, diverging: dv } = live.current;
       const intro = clamp((now - born) / 800);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#07090a'; ctx.fillRect(0, 0, W, H);
 
@@ -126,7 +130,8 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
           const v = vals ? vals[sp.abbr] : null;
           if (v == null) continue;
           const a = (v - range[0]) / Math.max(1e-9, range[1] - range[0]);
-          ctx.fillStyle = `rgba(255,77,0,${0.02 + a * 0.1})`; ctx.fill(sp.path);
+          if (dv) { const t = Math.min(1, Math.abs(v - 0.5) / 0.07); ctx.fillStyle = v >= 0.5 ? `rgba(78,163,255,${0.05 + t * 0.16})` : `rgba(255,77,31,${0.05 + t * 0.16})`; } else ctx.fillStyle = `rgba(255,77,0,${0.02 + a * 0.1})`;
+          ctx.fill(sp.path);
         }
         ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.8 * px; ctx.stroke(G.stateBorders);
         const focus = G.statePaths.find((sp) => sp.abbr === (hv && hv.length === 2 ? hv : sel));
@@ -151,7 +156,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
         for (const d of G.udots) {
           const v = vals ? vals[d.s] : null;
           const a = v == null ? -1 : (v - range[0]) / Math.max(1e-9, range[1] - range[0]);
-          const col = a < 0 ? '#3a4245' : heat(0.12 + a * 0.88);
+          const col = a < 0 ? (dv ? '#262d30' : '#3a4245') : dv ? divCol(v) : heat(0.12 + a * 0.88);
           if (!groups.has(col)) groups.set(col, new Path2D());
           const X = ox + d.x * k, Y = oy + d.y * k, g = groups.get(col);
           g.moveTo(X + r, Y); g.arc(X, Y, r, 0, 6.2832);
@@ -207,7 +212,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
     return null;
   };
   const inUS = level === 'us';
-  const tip = hover && inUS && hover.length === 2 ? `${STATE_NAME[hover]}${values && values[hover] != null ? ` · ${Math.round(values[hover] * 100)}% leave` : ''}`
+  const tip = hover && inUS && hover.length === 2 ? `${STATE_NAME[hover]}${values && values[hover] != null ? (diverging ? ` · Ortiz ${(values[hover] * 100).toFixed(1)}%` : ` · ${Math.round(values[hover] * 100)}% leave`) : diverging ? ' · not in the district' : ''}`
     : hover && !inUS && hover.startsWith('C:') ? `${hover.slice(2)} · coming soon` : null;
 
   return (
@@ -217,7 +222,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
         onMouseLeave={() => { mouse.current = null; setHover(null); }}
         onClick={(e) => { const h = pickAt(e); if (!inUS && h === 'US') onLevel('us'); else if (inUS && h && h.length === 2 && onSelect) onSelect(h); }}
         aria-label={inUS ? 'United States, coloured by how many people leave in each state' : 'World map; only the United States is selectable'} />
-      {inUS && <button className="geo-back" onClick={() => onLevel('world')}>← All countries</button>}
+      {inUS && !usOnly && <button className="geo-back" onClick={() => onLevel('world')}>← All countries</button>}
       {tip && <div className="map-tip">{tip}</div>}
     </div>
   );

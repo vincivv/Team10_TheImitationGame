@@ -767,7 +767,6 @@ button { font: inherit; color: inherit; }
 .lp-logo.cl { color: #d97757; }
 .lp-logo.cl b { color: var(--ink); }
 .lp-logo img { display: block; mix-blend-mode: multiply; }
-.lp-logo img.lp-sub { margin-left: -2px; }
 .lp-mark { filter: none; opacity: 1; }
 .lp-nf { display: inline-flex; align-items: center; gap: 8px; font: 500 12.5px/1 var(--f-body); color: var(--ink-2); }
 .lp-nf svg { color: #e50914; }
@@ -775,3 +774,17 @@ button { font: inherit; color: inherit; }
 .ds-avatar .ic { width: 18px; height: 18px; color: #fff; }
 .ds-avatar.sm .ic { width: 15px; height: 15px; }
 .ds-avatar.d9 { background: #2b5f9e; }
+
+/* election map */
+.el-o { color: #4ea3ff !important; font-style: normal; }
+.el-h { color: #ff4d1f !important; }
+.el-bar { position: relative; height: 6px; background: #ff4d1f; margin: 12px 0 4px; }
+.el-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #4ea3ff; }
+.el-bar b { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: #fff; }
+.el-list li { display: grid; grid-template-columns: 1fr 64px 40px; align-items: center; gap: 10px; }
+.el-list li.on button { color: #fff; }
+.el-mini { position: relative; height: 4px; background: #ff4d1f; }
+.el-mini i { position: absolute; left: 0; top: 0; bottom: 0; background: #4ea3ff; }
+.el-key { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+.el-key i { width: 8px; height: 8px; display: inline-block; }
+.el-key i.b { background: #4ea3ff; } .el-key i.r { background: #ff4d1f; margin-left: 6px; }

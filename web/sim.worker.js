@@ -76,6 +76,7 @@ self.onmessage = async (e) => {
         baseStats: Object.fromEntries(pack.summaryMetrics.map((k) => [k, stats(base.summaries.map((s) => s[k]))])),
         rep: { series: rep.series, actorLog: rep.actorLog, events: rep.events, summary: rep.summary, nDisp: rep.nDisp },
         frames: rep.frames,
+        voterStates: isEl ? Array.from(worlds.election.src.slice(0, rep.nDisp), (i) => PERSONAS.meta.states[PERSONAS.cols.state[i]]) : null,
       }, [rep.frames.buffer]);
     }
   } catch (err) {

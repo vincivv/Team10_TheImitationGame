@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { LOGOS } from './logos.js';
 import convergeIcon from './assets/converge.png';
-import enterIcon from './assets/enter.png';
 import antennaIcon from './assets/antenna.png';
 
 export function BrandLogo({ name, size = 26 }) {
@@ -38,7 +37,7 @@ export default function Landing({ onEnter }) {
         <div className="lp-built-row">
           <span className="lp-mark"><span className="lp-logo nv"><BrandLogo name="nvidia" size={30} /><b>NVIDIA</b></span><em>Nemotron-Personas · 12,000 people</em></span>
           <span className="lp-mark"><span className="lp-logo cl"><BrandLogo name="claude" size={28} /><b>Claude</b></span><em>by Anthropic · rivals, headlines, interviews</em></span>
-          <span className="lp-mark"><span className="lp-logo"><img src={convergeIcon} alt="" width={26} height={26} /><b>Converge</b><img className="lp-sub" src={enterIcon} alt="" width={16} height={16} /></span><em>Enter · built and hosted</em></span>
+          <span className="lp-mark"><span className="lp-logo"><img src={convergeIcon} alt="" width={26} height={26} /><b>Converge</b></span><em>Enter · built and hosted</em></span>
           <span className="lp-mark"><span className="lp-logo"><img src={antennaIcon} alt="" width={26} height={26} /><b>Antenna</b></span><em>real subscriber churn data</em></span>
         </div>
       </section>

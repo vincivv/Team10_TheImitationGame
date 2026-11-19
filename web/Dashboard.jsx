@@ -27,7 +27,8 @@ const SIM_STEPS = [
 ];
 const ELECTION_STEPS = [
   { id: 'decision', label: 'Campaign', icon: 'sliders', group: 'Plan' },
-  { id: 'crowd', label: 'Voters', icon: 'flow', group: 'Results' }, { id: 'verdict', label: 'Verdict', icon: 'flag', group: 'Results' },
+  { id: 'crowd', label: 'Voters', icon: 'flow', group: 'Results' }, { id: 'market', label: 'Map', icon: 'map', group: 'Results' },
+  { id: 'verdict', label: 'Verdict', icon: 'flag', group: 'Results' },
 ];
 const EL_COLORS = ['#4ea3ff', '#2b5f9e', '#8d979a', '#a0432c', '#ff4d1f'];
 const PROOF_STEPS = [{ id: 'market', label: 'Cities', icon: 'map', group: 'Case study' }, { id: 'proof', label: 'Blind test', icon: 'check', group: 'Case study' }];
@@ -205,7 +206,8 @@ export default function Dashboard({ onSignOut }) {
         </div>
         <main className={`db-main ${step === 'market' || step === 'decision' ? 'full' : ''}`}>
           {step === 'customers' && <CustomersScreen co={co} result={result} meta={meta} />}
-          {step === 'market' && <MarketScreen co={co} result={result} meta={meta} next={() => { const i = steps.findIndex((x) => x.id === 'market'); setStep(steps[i + 1].id); }} nextLabel={steps[steps.findIndex((x) => x.id === 'market') + 1]?.label} />}
+          {step === 'market' && co.kind === 'election' && <ElectionMap co={co} result={result} busy={busy} next={() => setStep('verdict')} />}
+          {step === 'market' && co.kind !== 'election' && <MarketScreen co={co} result={result} meta={meta} next={() => { const i = steps.findIndex((x) => x.id === 'market'); setStep(steps[i + 1].id); }} nextLabel={steps[steps.findIndex((x) => x.id === 'market') + 1]?.label} />}
           {step === 'decision' && co.kind === 'election' && <ElectionDecision co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
           {step === 'decision' && co.kind !== 'election' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
           {step === 'crowd' && <CrowdScreen co={co} result={result} busy={busy} />}
@@ -620,6 +622,56 @@ function ElectionDecision({ co, lv, setLv, run, busy, err, result, next }) {
         </>) : <span className="dp-meta">{busy || 'Waiting for the engine…'}</span>}
       </div>
       {result && <button className="dc-next" onClick={next}>Next: Voters <Kbd k={`${ALT}2`} /></button>}
+    </div>
+  );
+}
+function ElectionMap({ co, result, busy, next }) {
+  const [sel, setSel] = useState(null);
+  const by = useMemo(() => {
+    if (!result?.voterStates) return null;
+    const n = result.rep.nDisp, W = result.rep.series.length, f = result.frames, acc = {};
+    for (let i = 0; i < n; i++) {
+      const s = result.voterStates[i]; if (!s) continue;
+      const a = (acc[s] ||= { n: 0, c: [0, 0, 0, 0, 0] });
+      a.n++; a.c[f[W * n + i]]++;
+    }
+    // likely voters only (the engine also weights and turns people out, so pin the states to its district share)
+    const all = Object.values(acc), O = all.reduce((t, a) => t + a.c[0], 0), H = all.reduce((t, a) => t + a.c[4], 0);
+    const raw = O / Math.max(1, O + H), shift = result.stats.shareA.p50 / 100 - raw;
+    for (const a of all) { const lv = a.c[0] + a.c[4]; a.share = Math.min(1, Math.max(0, (a.c[0] + 60 * raw) / (lv + 60) + shift)); a.und = a.c[2] / a.n; }
+    return acc;
+  }, [result]);
+  const values = useMemo(() => by && Object.fromEntries(Object.entries(by).map(([s, a]) => [s, a.share])), [by]);
+  const ranked = by ? Object.entries(by).sort((a, b) => b[1].share - a[1].share) : [];
+  const s = sel && by?.[sel] ? sel : ranked[0]?.[0], a = s && by[s];
+  const won = ranked.filter(([, x]) => x.share >= 0.5).length;
+  return (
+    <div className="mk-full">
+      <GeoMap level="us" usOnly diverging values={values} selected={s} onSelect={setSel} height="calc(100vh - 56px)" padRight={340} padTop={70} />
+      <div className="mk-title"><h1>Where <em className="el-o">Ortiz</em> wins, state by state</h1></div>
+      {!result && <div className="mk-wait"><Waiting busy={busy} /></div>}
+      <div className="mk-float">
+        {a && (
+          <div className="mk-card state-card">
+            <span className="db-label">{STATE_NAME[s]}</span>
+            <span className={`dotnum ${a.share >= 0.5 ? 'el-o' : 'el-h'}`}>{(a.share * 100).toFixed(1)}%</span>
+            <span className="db-sub">for Ortiz · likely voters, two-party</span>
+            <div className="el-bar"><i style={{ width: `${a.share * 100}%` }} /><b /></div>
+            <div className="mk-kv"><span>Voters simulated</span><b>{a.n.toLocaleString()}</b><span>Still undecided</span><b>{pct(a.und)}</b><span>Leans</span><b>{a.share >= 0.5 ? 'Ortiz' : 'Hale'}</b></div>
+          </div>
+        )}
+        {ranked.length > 0 && (
+          <div className="mk-card">
+            <span className="db-label">Ortiz leads in {won} of {ranked.length} · district {result.stats.shareA.p50.toFixed(1)}%</span>
+            <ol className="mk-list el-list">{ranked.map(([st, x]) => (
+              <li key={st} className={st === s ? 'on' : ''}><button onClick={() => setSel(st)}>{STATE_NAME[st]}</button>
+                <span className="el-mini"><i style={{ width: `${x.share * 100}%` }} /></span><b className={x.share >= 0.5 ? 'el-o' : 'el-h'}>{(x.share * 100).toFixed(1)}</b></li>
+            ))}</ol>
+            <span className="db-sub el-key"><i className="b" />Ortiz <i className="r" />Hale · grey states are outside the district</span>
+          </div>
+        )}
+      </div>
+      {result && <button className="ds-next mk-next" onClick={next}>Next: Verdict</button>}
     </div>
   );
 }
