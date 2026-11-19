@@ -101,3 +101,33 @@ export const refStepAsym = (ref, paid, up, down = LAWS.refDown) => ref + (paid >
 
 /** Weekly chance that someone who has decided to leave actually does it this week. */
 export const actProb = (inert, reminder, L = LAWS) => Math.min(1, (inert ? L.inertAct : L.activeAct) * (reminder ? L.reminderMult : 1));
+
+// ---------------------------------------------------------------------------------------------
+// Emotions (v7): appraisal → anger → coping → calm. A change someone else makes to you is first
+// appraised (is it unfair? did I see it coming?), unfairness becomes anger, anger is pushed out by
+// having somewhere to go, and making peace cools it. Shared by every pack; adapted from the
+// appraisal-theory design (EMA: Marsella & Gratch 2009) used in a teammate's Seda engine.
+//   unfair*:      share who judge a price rise unfair by the reason given — none 82%, passing on
+//                 higher costs 21% (Kahneman, Knetsch & Thaler 1986); "better content" 50% is an assumption.
+//   surpriseGain: discovering a change (on the bill) instead of being told angers more: prediction
+//                 error (assumed +100%).
+//   coping:       anger pushes harder when an alternative is on offer — coping potential (assumed).
+//   calm:         taking an offer or downgrading halves anger — the person made peace (assumed).
+//   reignite:     press coverage re-ignites anger in people who already feel wronged (assumed).
+Object.assign(LAWS, { unfairNone: 0.82, unfairContent: 0.5, unfairCosts: 0.21, surpriseGain: 1.0, coping: 0.6, calm: 0.5, reignite: 0.3 });
+
+/** Share of people who judge a change unfair, given the reason announced ('none' | 'content' | 'costs'). */
+export const pUnfair = (reason, L = LAWS) => (reason === 'costs' ? L.unfairCosts : reason === 'content' ? L.unfairContent : L.unfairNone);
+
+/** Anger from noticing an adverse change of felt size `loss`: only if judged unfair, more if it was a surprise. */
+export const appraiseAnger = (loss, unfair, surprise, L = LAWS) => (unfair ? loss * (1 + (surprise ? L.surpriseGain : 0)) : 0);
+
+/** How much harder anger pushes when an alternative is on offer (alt = 0..1). */
+export const copingMult = (alt, L = LAWS) => 1 + L.coping * alt;
+
+/** Why someone left: the index of the largest driver (ties go to the first). */
+export function dominant(components) {
+  let k = 0;
+  for (let j = 1; j < components.length; j++) if (components[j] > components[k]) k = j;
+  return k;
+}
