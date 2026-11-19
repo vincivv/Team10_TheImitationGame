@@ -788,3 +788,39 @@ button { font: inherit; color: inherit; }
 .el-key { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
 .el-key i { width: 8px; height: 8px; display: inline-block; }
 .el-key i.b { background: #4ea3ff; } .el-key i.r { background: #ff4d1f; margin-left: 6px; }
+
+/* ---------------- phones ---------------- */
+@media (max-width: 760px) {
+  .kbd, .ds-side .kbd { display: none !important; }
+  .ds { grid-template-columns: minmax(0, 1fr); }
+  .ds-side, .ds-body, .ds-sw, .ds-co { min-width: 0; }
+  .ds-side { position: sticky; top: 0; z-index: 30; height: auto; gap: 10px; padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .ds-new, .ds-foot, .ds-gh, .ds-run { display: none !important; }
+  .ds-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px; }
+  .ds-nav::-webkit-scrollbar { display: none; }
+  .ds-group { display: contents; }
+  .ds-nav button { flex: none; width: auto; white-space: nowrap; }
+  .ds-top { top: auto; position: relative; height: 50px; padding: 0 14px; }
+  .ds-crumb { font-size: 13px; }
+  .ds-run-btn { padding: 0 12px; height: 34px; font-size: 13px; }
+  .db-main { padding: 18px 14px 40px; }
+  .mk-full, .dc-full { height: auto; overflow: visible; display: flex; flex-direction: column; }
+  .mk-title, .dc-title { position: static; order: -1; padding: 16px 14px 10px; }
+  .mk-title h1 { font-size: 22px; }
+  .dc-title h1 { font-size: 22px; }
+  .mk-float { position: static; width: auto; padding: 0 14px 14px; overflow: visible; }
+  .mk-next, .dc-next { position: static; align-self: flex-end; margin: 4px 14px 24px; }
+  .mk-full .geo-back { top: 12px; left: 14px; }
+  .mk-full .geo .map-tip { left: 14px; bottom: 12px; }
+  .dc-full > canvas { height: 54vh !important; flex: none; }
+  .dp { position: static; width: auto; padding: 0 14px 14px; }
+  .dc-read { position: static; max-width: none; padding: 4px 14px 8px; gap: 22px; }
+  .dc-read b { font-size: 28px; }
+  .el-stage { position: relative; left: auto; right: auto; top: auto; bottom: auto; height: 440px; margin: 0 6px; }
+  .memo-h { flex-wrap: wrap; align-items: flex-start; }
+  .memo-h h1 { font-size: 22px; }
+  .rp-t td { font-size: 13px; }
+  .cu-src { flex-wrap: wrap; }
+  .cu-src .ds-pill { position: static; }
+  .cu-src-t { min-width: 0; flex: 1; }
+}
