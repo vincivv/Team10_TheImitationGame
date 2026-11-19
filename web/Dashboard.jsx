@@ -4,6 +4,7 @@ import { COMPANIES } from './companies.js';
 import GeoMap, { STATE_NAME } from './GeoMap.jsx';
 import River, { STATE_COLORS } from './River.jsx';
 import Brain, { REGIONS } from './Brain.jsx';
+import Radial from './Radial.jsx';
 
 // Dashboard: a company's own customers, rebuilt as synthetic twins, then a decision tested on them.
 // Customers → Market → Decision → Crowd → Minds → Verdict, all in the sidebar with keyboard shortcuts.
@@ -188,7 +189,7 @@ export default function Dashboard({ onSignOut }) {
             {co.kind === 'sim' && <button className="ds-run-btn" onClick={() => run()} disabled={!meta || !!busy}>Run simulation <Kbd k={`${MOD}↵`} /></button>}
           </span>
         </div>
-        <main className={`db-main ${step === 'market' ? 'full' : ''}`}>
+        <main className={`db-main ${step === 'market' || step === 'decision' ? 'full' : ''}`}>
           {step === 'customers' && <CustomersScreen co={co} result={result} meta={meta} />}
           {step === 'market' && <MarketScreen co={co} result={result} meta={meta} next={() => { const i = steps.findIndex((x) => x.id === 'market'); setStep(steps[i + 1].id); }} nextLabel={steps[steps.findIndex((x) => x.id === 'market') + 1]?.label} />}
           {step === 'decision' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
@@ -196,7 +197,7 @@ export default function Dashboard({ onSignOut }) {
           {step === 'minds' && <MindsScreen co={co} result={result} busy={busy} />}
           {step === 'verdict' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} />}
           {step === 'proof' && <ProofScreen soda={extra.soda} />}
-          {step !== 'market' && <Next steps={steps} step={step} setStep={setStep} />}
+          {step !== 'market' && step !== 'decision' && <Next steps={steps} step={step} setStep={setStep} />}
         </main>
       </div>
     </div>
@@ -376,40 +377,54 @@ function MarketScreen({ co, result, meta, next, nextLabel }) {
   );
 }
 
-/* ---------------- 3. decision ---------------- */
+/* ---------------- 3. decision: control panel + radial crowd flow ---------------- */
 function Seg({ label, options, value, onChange }) {
   return (
-    <div className="dc-row">
-      <span className="db-label">{label}</span>
-      <div className="seg2">{options.map(([v, l]) => <button key={String(v)} className={String(value) === String(v) ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</div>
+    <div className="dp-row">
+      <span className="dp-label">{label}</span>
+      <div className="dp-seg">{options.map(([v, l]) => <button key={String(v)} className={String(value) === String(v) ? 'on' : ''} onClick={() => onChange(v)}>{l}</button>)}</div>
     </div>
   );
 }
 function DecisionScreen({ co, lv, setLv, run, busy, err, result, next }) {
-  const p = co.price;
-  const price = lv[p.key];
+  const [turn, setTurn] = useState(true);
+  const [links, setLinks] = useState(true);
+  const [ps, setPs] = useState(1);
+  const p = co.price, price = lv[p.key];
+  const extraLost = result ? result.stats.subsLost.p50 - result.baseStats.subsLost.p50 : 0;
   return (
-    <>
-      <Head title="Make the decision" sub={`${co.question} Set the plan, then let 10,000 people react.`} />
-      <div className="db-card dc">
-        <div className="dc-price">
-          <span className="db-label">New Standard price</span>
-          <div className="dc-big"><span className="was">${p.from}</span><span className="arrow">→</span><span className="dotnum">${price}</span></div>
-          <input type="range" min="0" max={p.values.length - 1} step="1" value={Math.max(0, p.values.indexOf(price))}
-            onChange={(e) => setLv({ ...lv, [p.key]: p.values[+e.target.value] })} aria-label="New price" />
-          <div className="dc-ticks">{p.values.map((v) => <span key={v}>${Math.round(v)}</span>)}</div>
+    <div className="dc-full">
+      <Radial frames={result?.frames} nDisp={result?.rep.nDisp} weeks={result?.rep.series.length} labels={co.states} playKey={result} turning={turn} pointSize={ps} links={links} />
+      <div className="dc-title"><span className="dp-label">New simulation · {co.name}</span><h1>What if Standard costs <em>${price}</em>?</h1></div>
+      <aside className="dp">
+        <div className="dp-sec">
+          <span className="dp-h">Plan</span>
+          <div className="dp-row">
+            <span className="dp-label">Standard price <b>${p.from} → ${price}</b></span>
+            <input type="range" min="0" max={p.values.length - 1} step="1" value={Math.max(0, p.values.indexOf(price))} onChange={(e) => setLv({ ...lv, [p.key]: p.values[+e.target.value] })} aria-label="New price" />
+          </div>
+          <Seg label="Message" options={co.reasons} value={lv.framing} onChange={(v) => setLv({ ...lv, framing: v })} />
+          {co.offers && <Seg label="Cancel flow" options={co.offers} value={lv.saveOffer} onChange={(v) => setLv({ ...lv, saveOffer: v })} />}
+          <button className="dp-run" onClick={run} disabled={!!busy}>{busy ? busy : 'Run simulation'} {!busy && <Kbd k={`${MOD}↵`} />}</button>
+          {err && <span className="dp-err">{err}</span>}
         </div>
-        <Seg label="Tell them why?" options={co.reasons} value={lv.framing} onChange={(v) => setLv({ ...lv, framing: v })} />
-        {co.offers && <Seg label="When someone tries to cancel" options={co.offers} value={lv.saveOffer} onChange={(v) => setLv({ ...lv, saveOffer: v })} />}
-        <div className="dc-go">
-          <button className="land-cta" onClick={run} disabled={!!busy}>{busy ? busy : 'Run the imitation'}</button>
-          {err && <span className="orange">{err}</span>}
-          {result && !busy && (
-            <span className="db-sub">Last run: {$M(result.gain.p50)} year-1 revenue vs doing nothing · beats doing nothing in {pct(result.pGain)} of {result.nFutures} futures. <button className="land-link" onClick={next}>See the crowd →</button></span>
-          )}
+        <div className="dp-sec">
+          <span className="dp-h">View</span>
+          <label className="dp-tog"><span>Turning</span><input type="checkbox" checked={turn} onChange={(e) => setTurn(e.target.checked)} /></label>
+          <label className="dp-tog"><span>Links</span><input type="checkbox" checked={links} onChange={(e) => setLinks(e.target.checked)} /></label>
+          <div className="dp-row"><span className="dp-label">Point size</span><input type="range" min="0.6" max="2.2" step="0.1" value={ps} onChange={(e) => setPs(+e.target.value)} aria-label="Point size" /></div>
         </div>
+      </aside>
+      <div className="dc-read">
+        {result ? (<>
+          <div><span className="dp-label">Year-1 revenue</span><b className={result.gain.p50 > 0 ? 'o' : ''}>{$M(result.gain.p50)}</b></div>
+          <div><span className="dp-label">Extra {co.unit} lost</span><b>{K(Math.max(0, extraLost))}</b></div>
+          <div><span className="dp-label">Futures that beat doing nothing</span><b>{pct(result.pGain)}</b></div>
+          <span className="dp-meta">{result.nFutures} futures · {(result.ms / 1000).toFixed(1)}s · median future shown</span>
+        </>) : <span className="dp-meta">{busy || 'Waiting for the engine…'}</span>}
       </div>
-    </>
+      {result && <button className="dc-next" onClick={next}>Next: Crowd <Kbd k={`${ALT}4`} /></button>}
+    </div>
   );
 }
 
