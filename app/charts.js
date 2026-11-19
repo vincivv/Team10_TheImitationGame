@@ -54,6 +54,37 @@ export function fan(container, o) {
   container.appendChild(leg);
 }
 
+/** Quantile dotplot: each dot is an equal share of simulated futures. series: [{label, color, values}] */
+export function dotplot(container, { series, ref, refLabel, fmt = (v) => v }) {
+  container.innerHTML = '';
+  const W = 520, L = 12, R = 12, r = 3.2, step = 2 * r + 0.8;
+  const all = series.flatMap((s) => s.values).concat(ref ?? []);
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.05; lo -= pad; hi += pad;
+  const X = (v) => L + ((v - lo) / (hi - lo)) * (W - L - R);
+  const lanes = series.map((s) => {
+    const stacks = new Map();
+    const dots = s.values.map((v) => { const bin = Math.round(X(v) / step), y = stacks.get(bin) || 0; stacks.set(bin, y + 1); return { x: bin * step, y }; });
+    return { ...s, dots, height: Math.max(...stacks.values()) * step + 26 };
+  });
+  const H = lanes.reduce((a, l) => a + l.height, 0) + 28;
+  const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'Distribution of net gain across simulated futures' }, container);
+  let top = 0;
+  for (const lane of lanes) {
+    el('text', { x: L, y: top + 13, class: 'dot-label' }, svg).textContent = lane.label;
+    const base = top + lane.height - 5;
+    for (const d of lane.dots) el('circle', { cx: d.x, cy: base - d.y * step - r, r, fill: lane.color }, svg);
+    el('line', { x1: L, x2: W - R, y1: base + 1, y2: base + 1, class: 'grid' }, svg);
+    top += lane.height;
+  }
+  for (const v of niceTicks(lo, hi)) el('text', { x: X(v), y: H - 8, class: 'tick', 'text-anchor': 'middle' }, svg).textContent = fmt(v);
+  if (ref != null) {
+    el('line', { x1: X(ref), x2: X(ref), y1: 16, y2: top + 2, class: 'ref' }, svg);
+    if (refLabel) el('text', { x: X(ref) + 4, y: 28, class: 'tick' }, svg).textContent = refLabel;
+  }
+}
+
 /** Horizontal paired bars: rows [{label, a, b}] with a = scenario, b = baseline (0..1). */
 export function bars(container, rows, { fmt = (v) => `${(v * 100).toFixed(1)}%`, aLabel = 'With plan', bLabel = 'No change' } = {}) {
   const max = Math.max(...rows.map((r) => Math.max(r.a, r.b)), 1e-6);

@@ -117,4 +117,6 @@ server.mjs  static server + POST /api/interview (the only live LLM call)
 - stress tests that change word of mouth, virality and the economy;
 - a "pushed out by the hike" analysis that uses the twin futures.
 
+**Decision layer.** `engine/decision.js` is scenario-agnostic and runs in Node and the browser. `scripts/decide.mjs` builds a rule-based short list from the search and confirms it on 1,000 reserved futures with no-change twins. The rule picks the highest average net gain among plans that clear the revenue, churn, pass-rate and worst-10% limits in `data/decision_config.json`. Challenger rules, resampling, sensitivity checks and held-out backtests produce a confidence grade, which turns the result into roll out, stage it or hold. Shares of futures are simulation results, not real-world probabilities.
+
 **Honesty note.** v2 changes the model after we had already seen the 2025 numbers, so the 2025 result is no longer a strict first look. We don't tune anything to 2025, and we record each version's 2025 result in the calibration history.
