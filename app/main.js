@@ -36,7 +36,7 @@ function run() {
 const UI = {
   streaming: {
     title: 'What happens if Streamly raises prices?',
-    sub: 'Streamly (fictional, 10M US subscribers) is weighing a price increase. Ripple simulates 12,000 real-feeling households from NVIDIA’s Nemotron personas, week by week, inside a world that moves too: the economy, the news cycle, viral buzz, other streamers’ prices and both catalogs. Rivio reacts, the press reacts and neighbours influence each other. Then it searches 1,280 strategies across many futures.',
+    sub: 'Streamly (fictional, 10M US subscribers) is weighing a price increase. The Imitation Game simulates 12,000 real-feeling households from NVIDIA’s Nemotron personas, week by week, inside a world that moves too: the economy, the news cycle, viral buzz, other streamers’ prices and both catalogs. Rivio reacts, the press reacts and neighbours influence each other. Then it searches 1,280 strategies across many futures.',
     stageTitle: '10,000 households, week by week',
     stage: 'Each dot is a Nemotron persona standing for ~830 subscribers. Click any dot to meet them.',
     actor: 'Rivio’s moves (median future)',

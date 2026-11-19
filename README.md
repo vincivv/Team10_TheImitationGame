@@ -1,10 +1,10 @@
-# Ripple: a world simulation engine for decisions
+# The Imitation Game: a world simulation engine for decisions
 
 **Team 10 · Converge 30×30 · Seda challenge**
 
 > LLMs tell us **who** reacts and why. History tells us **how much**. Search tells us **what to do**.
 
-## Current version: v8 (Nov 18, 2026, branch core-v3)
+## Current version: v8 (Nov 18, 2026)
 Engine changes since the sections below were written (v5–v8): shared behaviour laws in the core (felt loss with a dead zone, slow reference adaptation, want-then-act), history replay, an emotion layer (unfair / surprise / coping / calm), and in v8 a backlash channel, a January calendar term and an upgraded decision layer. Latest measured results (`data/results/`):
 - **Netflix leave-one-hike-out:** month-1 error 0.35 pts vs 0.42 for a naive guess (v7: 0.375); 4 of 6 real points inside the band. Still misses: Jan 2022 too low (0.47 vs 0.95), Jan 2025 too high (1.24 vs 0.70).
 - **Self-checks:** 22 of 23. The fit now reproduces both 2022 and 2023. Fails: a viral backlash adds +64% to the hike's extra losses vs a calm one, above the 10–60% we set from real cases (Qwikster, boycott studies). We left it as measured rather than tune it to pass.
@@ -15,7 +15,7 @@ Engine changes since the sections below were written (v5–v8): shared behaviour
 ## The problem
 Streamly (fictional, 10M US subscribers) wants to raise prices. Customers, a rival (Rivio) and the press will all react, and their reactions feed back into each other week by week. A spreadsheet elasticity gives one number. A chatbot gives an opinion. Neither shows the paths, or which futures go wrong.
 
-## What Ripple does
+## What it does
 - **Simulates people, not averages.** 12,000 households built from real [NVIDIA Nemotron-Personas-USA](https://huggingface.co/datasets/nvidia/Nemotron-Personas-USA) records (CC BY 4.0), each with income, household, personality, habits and a social network.
 - **A world that moves too.** Every week the environment steps forward before anyone acts: the economy (with a chance of a downturn), outside news that crowds out the story, press heat, viral social buzz (a self-exciting process), other streamers' price rises, and both catalogs. Outside shocks are the same in every plan's futures. The parts that react to people (buzz, press, Rivio's catalog) differ.
 - **A mind loop per person, every week:** notice (attention) → remember (anger fades over time) → habit → reference price → loss-averse choice. Some people decide to cancel and put it off (procrastination).
@@ -162,9 +162,9 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the decisions and trade-offs, written
 npm install
 ```
 ```bash
-npm run serve
+npm run dev
 ```
-Then open http://localhost:5173. To check the project, run `npm test`. To rebuild everything, run `npm run calibrate`, `npm run precompute`, then `npm run decide`. Decision limits live in `data/decision_config.json`. Put `ANTHROPIC_API_KEY=...` in `.env` for live interviews; everything else works without it.
+Then open http://localhost:5174 for The Imitation Game (the main app, `web/`). The full engine view (rival moves, segments, assumptions, decision brief) is at http://localhost:5174/app/index.html. For live persona interviews in the engine view, run `npm run serve` instead and open http://localhost:5173. To check the project, run `npm test`. To rebuild everything, run `npm run calibrate`, `npm run precompute`, then `npm run decide`. Decision limits live in `data/decision_config.json`. Put `ANTHROPIC_API_KEY=...` in `.env` for live interviews; everything else works without it.
 
 ## Day to day, and what it needs to go live
 - **Use:** a pricing or campaign team sets levers, presses Simulate (≈3 s, in the browser), reads the range, the breakpoints and the signpost, and interviews the people who left.

@@ -48,4 +48,4 @@ http.createServer(async (req, res) => {
   } catch (e) {
     res.writeHead(500); res.end(String(e));
   }
-}).listen(PORT, () => console.log(`Ripple cockpit on http://localhost:${PORT}`));
+}).listen(PORT, () => console.log(`The Imitation Game engine view on http://localhost:${PORT}`));

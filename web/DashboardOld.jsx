@@ -187,7 +187,7 @@ export default function Dashboard({ onSignOut }) {
         )}
 
         <div className="foot">
-          Results describe simulated futures, not probabilities of real outcomes. Personas: NVIDIA Nemotron-Personas-USA (CC BY 4.0). Rival playbooks, headlines and interviews: Claude (Anthropic). Streamly, Rivio, District 9 and its candidates are fictional. Engine: Ripple, Team 10, Converge 30×30.
+          Results describe simulated futures, not probabilities of real outcomes. Personas: NVIDIA Nemotron-Personas-USA (CC BY 4.0). Rival playbooks, headlines and interviews: Claude (Anthropic). Streamly, Rivio, District 9 and its candidates are fictional. The Imitation Game, Team 10, Converge 30×30.
         </div>
       </div>
 
