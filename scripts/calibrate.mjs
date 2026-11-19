@@ -1,4 +1,12 @@
 // Fit the Streamly behaviour model on Netflix Jan 2022 + Oct 2023 (rejection-ABC), then predict Jan 2025.
+// v5: the engine core now carries shared response laws (felt loss with a dead zone and diminishing
+// sensitivity, slow reference adaptation after a loss, want-then-act with inert people and bill
+// reminders, no random 'tremble' on reconsideration). The follow-through rate is fixed from the
+// literature, so its slot is taken by the reference-adaptation speed (rhoUp).
+// v6: history (day-0 rival prices and industry hikes from public data; the previous hike replayed) and the
+// inert follow-through rate learned as a shared law (inertAct), starting from the literature range.
+// v7: emotion layer in the core (appraisal: share who find the hike unfair by the reason given; surprise
+// when found on the bill; coping when a rival deal is on; calm after making peace; press re-ignites anger).
 // v4: every "excess churn" number is a TWIN comparison: the same future (same keyed luck, same
 // environment shocks) run with and without the hike. That removes most simulation noise, so ABC
 // accepts parameters for fitting history, not for being lucky.
@@ -21,7 +29,8 @@ const prior = [
   { key: 'sigma', lo: 2.5, hi: 10, label: 'Price scale ($ per unit of utility)' },
   { key: 'kAnger', lo: 0, hi: 3, label: 'Anger per $ of hike' },
   { key: 'altFit', lo: 0.03, hi: 0.95, label: 'How good the alternatives feel vs this service' },
-  { key: 'procrast', lo: 0.08, hi: 1, label: 'Weekly follow-through on a decision to cancel' },
+  { key: 'rhoUp', lo: 0.003, hi: 0.06, label: 'Weekly speed at which a higher price starts to feel normal' },
+  { key: 'inertAct', lo: 0.015, hi: 0.1, label: 'Weekly chance an inert person acts on a decision to leave (shared law)' },
 ];
 const targets = [
   { key: 'jan2022_m1', value: 0.0095, scale: 0.0015 },
@@ -84,15 +93,16 @@ if (!isMainThread) {
 
   const old = readJSON('data/calibration.json', {});
   const f2 = (x) => Math.round(x * 10000) / 100;
-  const history = [...(old.history || []).filter((h) => h.version !== 'v4').map((h) => ({ ...h, note: h.version === 'v3' ? 'Last version fitted before we had seen 2025.' : h.note })),
-    { version: 'v4', change: 'environment moves weekly (economy, news crowding, viral buzz, industry prices, catalogs); twin-paired calibration with keyed randomness; prior ranges widened for Akeep, altFit, aBill, kAnger because the first v4 fit piled up at their edges', blind_p50: blind.slice(0, 5).map((b) => f2(b.p50)), note: 'Changed after 2025 was known, for reasons unrelated to 2025 fit; nothing was tuned to 2025.' }];
+  const history = [...(old.history || []).filter((h) => h.version !== 'v7'),
+    { version: 'v6', change: 'history: day-0 rival prices and industry hikes from public price data, previous hike replayed; inert follow-through learned (inertAct)', blind_p50: blind.slice(0, 5).map((b) => f2(b.p50)), note: 'Anchors are public facts set before running; 2025 was known.' }].filter((h, j, a) => h.version !== 'v6' || a.findIndex((x) => x.version === 'v6') === j);
+  history.push({ version: 'v7', change: 'emotion layer: unfairness appraisal by stated reason (KKT 1986), surprise on the bill, coping with a rival deal, calm after making peace, press re-ignites anger', blind_p50: blind.slice(0, 5).map((b) => f2(b.p50)), note: 'Netflix markets tagged as giving a content reason (assumed).' });
   const real = old.real || {
     jan2022: { base: 2.3, excess: [0.95], note: 'Antenna: +0.95 pts in Jan 2022' },
     oct2023: { base: 1.6, excess: [0.2, 0.1], note: 'Antenna: 1.6% -> 1.8% -> 1.7%' },
     jan2025: { base: 1.8, excess: [0.7, 0.5, null, null, 0.2], note: 'Antenna: 1.8% -> 2.5% -> 2.3% -> ... 2.0% (May)' },
   };
   writeJSON('data/calibration.json', {
-    created: new Date().toISOString(), version: 'v4', draws: DRAWS, n: N, paired: true, prior, targets,
+    created: new Date().toISOString(), version: 'v7', draws: DRAWS, n: N, paired: true, prior, targets,
     posterior: acc.map((a) => a.theta), mean, cf, fit: { jan2022: fit2022, oct2023: fit2023 }, blind, real, history,
   });
   const f = (x) => (x * 100).toFixed(2);

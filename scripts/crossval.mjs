@@ -13,10 +13,10 @@ import { streaming, NETFLIX_MARKETS } from '../packs/streaming.js';
 
 const WEEKS = 20;
 const noHike = (m) => ({ ...m, tiers: m.tiers.map((t) => ({ ...t, new: t.old })) });
-// Same prior as scripts/calibrate.mjs (v4)
+// Same prior as scripts/calibrate.mjs (v6)
 const prior = [
   { key: 'aEmail', lo: 0.03, hi: 0.4 }, { key: 'aBill', lo: 0.08, hi: 0.9 }, { key: 'Akeep', lo: 20, hi: 160 },
-  { key: 'sigma', lo: 2.5, hi: 10 }, { key: 'kAnger', lo: 0, hi: 3 }, { key: 'altFit', lo: 0.03, hi: 0.95 }, { key: 'procrast', lo: 0.08, hi: 1 },
+  { key: 'sigma', lo: 2.5, hi: 10 }, { key: 'kAnger', lo: 0, hi: 3 }, { key: 'altFit', lo: 0.03, hi: 0.95 }, { key: 'rhoUp', lo: 0.003, hi: 0.06 }, { key: 'inertAct', lo: 0.015, hi: 0.1 },
 ];
 // Real excess churn (Antenna), as fractions; month index -> value
 const REAL = { jan2022: { 0: 0.0095 }, oct2023: { 0: 0.002, 1: 0.001 }, jan2025: { 0: 0.007, 1: 0.005, 4: 0.002 } };
@@ -77,6 +77,12 @@ if (!isMainThread) {
     const f = (x) => (x * 100).toFixed(2);
     console.log(`held out ${held} (fit on ${train.join('+')}):`, out.map((o) => `m${o.month} pred ${f(o.p50)} [${f(o.p10)}–${f(o.p90)}] real ${f(o.real)} err ${(o.relErr * 100).toFixed(0)}% ${o.inBand ? 'in band' : 'MISS'}`).join(' | '), `seed noise ±${f(sd)}`);
   }
+  // Honest bands: widen each held-out band by the model error seen on the OTHER held-out hikes (model discrepancy).
+  for (const f of folds) {
+    const others = folds.filter((g) => g !== f).flatMap((g) => g.months.map((o) => o.p50 - o.real));
+    const sd = Math.sqrt(others.reduce((a, r) => a + r * r, 0) / others.length);
+    for (const o of f.months) { const half = Math.sqrt(((o.p90 - o.p10) / 2) ** 2 + (1.28 * sd) ** 2); o.cal = { lo: o.p50 - half, hi: o.p50 + half, inBand: o.real >= o.p50 - half && o.real <= o.p50 + half }; }
+  }
   const all = folds.flatMap((f) => f.months);
   const m1 = folds.map((f) => f.months[0]);
   const summary = {
@@ -84,6 +90,8 @@ if (!isMainThread) {
     meanAbsErrM1: m1.reduce((a, o) => a + o.absErr, 0) / m1.length,
     meanRelErrAll: all.reduce((a, o) => a + o.relErr, 0) / all.length,
     coverage: all.filter((o) => o.inBand).length / all.length, nPoints: all.length,
+    coverageHonest: all.filter((o) => o.cal.inBand).length / all.length,
+    naiveMaeM1: folds.reduce((a, f) => a + Math.abs(f.train.reduce((s, k) => s + REAL[k][0], 0) / f.train.length - REAL[f.held][0]), 0) / folds.length,
     meanBandWidthM1: m1.reduce((a, o) => a + o.width, 0) / m1.length,
     meanSeedNoiseM1: folds.reduce((a, f) => a + f.seedNoiseSD_m1, 0) / folds.length,
   };

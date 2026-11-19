@@ -62,3 +62,72 @@ export function chooseU(V, K, tau, eps, u1, u2) {
   for (let k = 0; k < K; k++) { u -= P[k]; if (u <= 0) return k; }
   return K - 1;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Cross-domain response laws (v3). Shared by every pack, so a new scenario inherits them instead
+// of re-tuning them. Values are literature priors, not fitted to any one scenario.
+//   felt loss:  proportional change x = Δ/ref, a small dead zone (θ ≈ 8%: Pauwels et al. 2003 find
+//               12–16% for packaged goods; Kalyanaram & Little 1994), diminishing sensitivity
+//               x^0.8 (Imai et al. 2025 meta-analysis), scaled by each person's loss aversion λ
+//               (Brown et al. 2024: mean 1.96). Convexity in shock size comes from people's
+//               different tolerances, not from the value curve.
+//   reference:  adapts slowly after a loss and fast after a gain (Arkes et al. 2008), so a higher
+//               price keeps hurting on every bill instead of vanishing in weeks.
+//   want → act: deciding to leave and leaving are separate. ~55% of people are inert and act on an
+//               unwanted subscription at ~14–19%/month (Miller, Sahni & Strulov-Shlain; DellaVigna &
+//               Malmendier 2006: 2.3-month average lag); reminders (a bill, a renewal, a card change)
+//               multiply the chance 3–4× (Einav, Klopack & Mahoney 2025).
+export const LAWS = {
+  beta: 0.8, theta: 0.08, width: 0.03,             // felt-loss curve
+  refDown: 0.1,                                     // weekly reference adaptation after a gain (price cut)
+  inertShare: 0.55, inertAct: 0.04, activeAct: 0.8, // weekly follow-through on a decision to leave
+  reminderMult: 3.5,
+  socialPerFriend: 0.05,                            // +5% hazard per friend who just left (Bailey et al. 2022: 2–4%; Aral et al. 2009 on homophily)
+};
+
+/** Felt size of an adverse change x = Δ/ref (0 for improvements): smooth dead zone, then x^beta. */
+export function felt(x, L = LAWS) {
+  if (!(x > 0)) return 0;
+  const z = (x - L.theta) / L.width;
+  const xe = L.width * (z > 30 ? z : Math.log1p(Math.exp(z)));
+  return Math.pow(xe, L.beta);
+}
+
+/** Felt loss in the same units as the price: λ · ref · felt((p − ref)/ref). */
+export const feltLoss = (p, ref, lambda, L = LAWS) => (ref > 0 ? lambda * ref * felt((p - ref) / ref, L) : 0);
+
+/** Reference point that moves toward what is paid: slowly upward (after a loss), quickly downward. */
+export const refStepAsym = (ref, paid, up, down = LAWS.refDown) => ref + (paid > ref ? up : down) * (paid - ref);
+
+/** Weekly chance that someone who has decided to leave actually does it this week. */
+export const actProb = (inert, reminder, L = LAWS) => Math.min(1, (inert ? L.inertAct : L.activeAct) * (reminder ? L.reminderMult : 1));
+
+// ---------------------------------------------------------------------------------------------
+// Emotions (v7): appraisal → anger → coping → calm. A change someone else makes to you is first
+// appraised (is it unfair? did I see it coming?), unfairness becomes anger, anger is pushed out by
+// having somewhere to go, and making peace cools it. Shared by every pack; adapted from the
+// appraisal-theory design (EMA: Marsella & Gratch 2009) used in a teammate's Seda engine.
+//   unfair*:      share who judge a price rise unfair by the reason given — none 82%, passing on
+//                 higher costs 21% (Kahneman, Knetsch & Thaler 1986); "better content" 50% is an assumption.
+//   surpriseGain: discovering a change (on the bill) instead of being told angers more: prediction
+//                 error (assumed +100%).
+//   coping:       anger pushes harder when an alternative is on offer — coping potential (assumed).
+//   calm:         taking an offer or downgrading halves anger — the person made peace (assumed).
+//   reignite:     press coverage re-ignites anger in people who already feel wronged (assumed).
+Object.assign(LAWS, { unfairNone: 0.82, unfairContent: 0.5, unfairCosts: 0.21, surpriseGain: 1.0, coping: 0.6, calm: 0.5, reignite: 0.3 });
+
+/** Share of people who judge a change unfair, given the reason announced ('none' | 'content' | 'costs'). */
+export const pUnfair = (reason, L = LAWS) => (reason === 'costs' ? L.unfairCosts : reason === 'content' ? L.unfairContent : L.unfairNone);
+
+/** Anger from noticing an adverse change of felt size `loss`: only if judged unfair, more if it was a surprise. */
+export const appraiseAnger = (loss, unfair, surprise, L = LAWS) => (unfair ? loss * (1 + (surprise ? L.surpriseGain : 0)) : 0);
+
+/** How much harder anger pushes when an alternative is on offer (alt = 0..1). */
+export const copingMult = (alt, L = LAWS) => 1 + L.coping * alt;
+
+/** Why someone left: the index of the largest driver (ties go to the first). */
+export function dominant(components) {
+  let k = 0;
+  for (let j = 1; j < components.length; j++) if (components[j] > components[k]) k = j;
+  return k;
+}

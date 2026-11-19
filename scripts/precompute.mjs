@@ -96,7 +96,7 @@ async function doStreaming(cal) {
   const noHike = { stdNew: 12.99, adsNew: 6.99, premPolicy: 'hold' };
   const space = {
     stdNew: [12.99, 13.99, 14.49, 14.99, 15.49, 15.99, 16.99, 17.99, 18.99, 19.99], premPolicy: ['follow', 'hold'], adsNew: [6.99, 7.99],
-    framing: ['none', 'reason'], grandfather: ['none', 'tenure2y'], saveOffer: ['none', 'targeted', 'downgrade', 'ladder'], contentDrop: ['none', 'week3'],
+    framing: ['none', 'reason', 'costs'], grandfather: ['none', 'tenure2y'], saveOffer: ['none', 'targeted', 'downgrade', 'ladder'], contentDrop: ['none', 'week3'],
   };
   const strategies = QUICK ? grid({ ...space, stdNew: [12.99, 15.99], framing: ['none'], grandfather: ['none'], contentDrop: ['none'] }) : grid(space);
   const FS = QUICK ? 4 : 24;

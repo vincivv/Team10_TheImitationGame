@@ -2,7 +2,7 @@
 // Writes data/results/verify.json (shown in the cockpit) and exits 1 if anything fails.
 import { world, writeJSON, readJSON } from './lib.mjs';
 import { simulate } from '../engine/core.js';
-import { streaming } from '../packs/streaming.js';
+import { streaming, NETFLIX_MARKETS, STREAMLY_MARKET } from '../packs/streaming.js';
 import { election } from '../packs/election.js';
 
 const cal = readJSON('data/calibration.json');
@@ -83,6 +83,16 @@ const SEEDS = Array.from({ length: 12 }, (_, i) => 101 + i);
   const v1 = SEEDS.map((s) => runS({ stdNew: 15.99 }, s, { virality: 0.5 }).summary.subsLost);
   const v2 = SEEDS.map((s) => runS({ stdNew: 15.99 }, s, { virality: 2 }).summary.subsLost);
   check('Streamly', 'A more viral backlash costs more members', mean(v2) >= mean(v1), `${Math.round(mean(v1) / 1e3)}K (calm) vs ${Math.round(mean(v2) / 1e3)}K (viral)`);
+}
+{
+  // v5 shared laws: response grows faster than the hike, and a standing price rise keeps costing members
+  const noHikeM = (m) => ({ ...m, tiers: m.tiers.map((t) => ({ ...t, new: t.old })) });
+  const allUp = (k) => ({ ...STREAMLY_MARKET, tiers: STREAMLY_MARKET.tiers.map((t) => ({ ...t, new: t.old * (1 + k) })) });
+  const extra = (m, s, weeks = 20) => { const a = simulate(streaming, wS, { market: m, seed: s, weeks }).summary, b = simulate(streaming, wS, { market: noHikeM(m), seed: s, weeks }).summary; return { lost: (a.subsLost - b.subsLost) / m.scale, months: a.months.map((x, i) => x - b.months[i]) }; };
+  const e8 = mean(SEEDS.slice(0, 6).map((s) => extra(allUp(0.08), s).lost)), e31 = mean(SEEDS.slice(0, 6).map((s) => extra(allUp(0.31), s).lost)), e60 = mean(SEEDS.slice(0, 6).map((s) => extra(allUp(0.6), s).lost));
+  check('Streamly', 'Bigger hikes hurt more than proportionally', e31 > 2 * e8 && e60 > e31, `extra members lost: +8% → ${(e8 * 100).toFixed(2)}%, +31% → ${(e31 * 100).toFixed(2)}%, +60% → ${(e60 * 100).toFixed(2)}% (old core: 0.44 / 0.59 / 1.74)`);
+  const m5 = mean(SEEDS.slice(0, 6).map((s) => extra(NETFLIX_MARKETS.jan2025, s).months[4]));
+  check('Streamly', 'A standing price rise keeps costing members for months', m5 > 0.0005, `Netflix-2025-style hike, extra churn in month 5: ${(m5 * 100).toFixed(2)} pts (real 0.20; old core ~0.01)`);
 }
 if (cal) {
   const f22 = cal.fit.jan2022[0].p50, f23 = cal.fit.oct2023[0].p50;

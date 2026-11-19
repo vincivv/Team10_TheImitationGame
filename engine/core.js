@@ -7,6 +7,7 @@
 import { makeRng, mix, keyed } from './rng.js';
 import { buildNetwork, computeExposure } from './network.js';
 import { initEnvironment, stepEnvironment, recordEnvironment } from './environment.js';
+import { LAWS } from './mind.js';
 
 export function prepare(pack, world) {
   if (!world.packs[pack.id]) {
@@ -33,11 +34,15 @@ export function simulate(pack, world, scenario) {
     rng: makeRng(mix(seed, 303)), // legacy stream; packs use the keyed draws below
     u: keyed(mix(seed, 313)),     // people:      u(person, week, purpose)
     ku: keyed(mix(seed, 909)),    // environment and actors: ku(process, week, draw)
-    env: {}, series: [], actorLog: [], events: [],
+    env: {}, series: [], actorLog: [], events: [], laws: null,
     recent: new Float32Array(n), exposure: new Float32Array(n),
   };
+  // Shared behaviour laws (engine/mind.js); a fit may learn any of them by passing the same key in params.
+  ctx.laws = { ...LAWS };
+  for (const k of Object.keys(LAWS)) if (ctx.params[k] !== undefined) ctx.laws[k] = ctx.params[k];
   pack.init(ctx);
   initEnvironment(ctx);
+  applyHistory(pack, world, scenario, ctx, seed);
   const nDisp = Math.min(scenario.frames || 0, n);
   const frames = nDisp ? new Uint8Array(nDisp * (weeks + 1)) : null;
   if (frames) for (let i = 0; i < nDisp; i++) frames[i] = pack.code(ctx, i);
@@ -66,4 +71,21 @@ export function simulate(pack, world, scenario) {
     series: ctx.series, actorLog: ctx.actorLog, events: ctx.events,
     summary: pack.summarize(ctx), frames, nDisp, ctx: scenario.keepCtx ? ctx : undefined,
   };
+}
+
+// History: nobody starts from a blank slate. A scenario (or its market) can carry
+//   history.env  - the world's state on day 0, set from public facts (e.g. how much rivals raised prices last year)
+//   history.past - earlier shocks, replayed under the same rules; the pack's carry() keeps what they leave behind
+//                  in people (unadapted reference prices, lingering anger), faded over the gap since then.
+// Twin futures share the same history, so it never leaks into a plan's measured effect.
+function applyHistory(pack, world, scenario, ctx, seed) {
+  const h = scenario.history !== undefined ? scenario.history : scenario.market?.history;
+  if (!h) return;
+  if (h.env) Object.assign(ctx.env, h.env);
+  if (h.past && pack.carry) {
+    h.past.forEach((ep, k) => {
+      const past = simulate(pack, world, { ...scenario, ...ep.scenario, history: null, levers: scenario.levers, seed: mix(seed, 777, k), weeks: ep.weeks ?? 12, frames: 0, keepCtx: true });
+      pack.carry(ctx, past.ctx, ep.gapWeeks ?? 52);
+    });
+  }
 }
