@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Ripple · World Simulation Engine</title>
+    <meta http-equiv="refresh" content="0; url=app/index.html" />
+    <link rel="canonical" href="app/index.html" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0b0d10;
+        color: #e6e8eb;
+        font: 14px/1.5 system-ui, sans-serif;
+      }
+      body {
+        display: grid;
+        place-items: center;
+      }
+      a {
+        color: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Opening the Ripple cockpit… <a href="app/index.html">Continue</a></p>
+    <script>
+      location.replace(new URL('app/index.html', location.href).href);
+    </script>
+  </body>
+</html>

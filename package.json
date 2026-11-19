@@ -3,6 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "lint": "node --check server.mjs && node --check vite.config.mjs && for f in app/*.js engine/*.js packs/*.js scripts/*.mjs; do node --check \"$f\" || exit 1; done",
     "serve": "node --env-file-if-exists=.env server.mjs",
     "precompute": "node scripts/precompute.mjs",
     "decide": "node scripts/decide.mjs",
@@ -11,6 +14,10 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "latest",
+    "vite-plugin-enter-dev": "^0.0.18",
     "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vite": "^7.3.8"
   }
 }
