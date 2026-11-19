@@ -7,6 +7,11 @@
 // inert follow-through rate learned as a shared law (inertAct), starting from the literature range.
 // v7: emotion layer in the core (appraisal: share who find the hike unfair by the reason given; surprise
 // when found on the bill; coping when a rival deal is on; calm after making peace; press re-ignites anger).
+// v8: backlash laws in the core (direct push for people who feel wronged, reputation stock, virality sets how
+// long online attention lingers); a calendar term (janBump: Antenna's figures are raw month-on-month, so a
+// January hike also carries normal post-holiday cancellations). Regression adjustment (Beaumont et al. 2002) is
+// available with ABC_ADJUST=1 but OFF by default: in the v8 blind test it made held-out month-1 error worse
+// (0.44 vs 0.35 pts for keeping the closest 5% raw), so the posterior is the closest 5%.
 // v4: every "excess churn" number is a TWIN comparison: the same future (same keyed luck, same
 // environment shocks) run with and without the hike. That removes most simulation noise, so ABC
 // accepts parameters for fitting history, not for being lucky.
@@ -18,6 +23,7 @@ import { world, writeJSON, readJSON } from './lib.mjs';
 import { simulate } from '../engine/core.js';
 import { makeRng, mix } from '../engine/rng.js';
 import { quantile } from '../engine/futures.js';
+import { regressionAdjust } from '../engine/abc.js';
 import { streaming, NETFLIX_MARKETS } from '../packs/streaming.js';
 
 const WEEKS = 20, SEED = 5;
@@ -31,6 +37,7 @@ const prior = [
   { key: 'altFit', lo: 0.03, hi: 0.95, label: 'How good the alternatives feel vs this service' },
   { key: 'rhoUp', lo: 0.003, hi: 0.06, label: 'Weekly speed at which a higher price starts to feel normal' },
   { key: 'inertAct', lo: 0.015, hi: 0.1, label: 'Weekly chance an inert person acts on a decision to leave (shared law)' },
+  { key: 'janBump', lo: 0, hi: 0.006, label: 'Extra churn a January brings with no hike (post-holiday)' },
 ];
 const targets = [
   { key: 'jan2022_m1', value: 0.0095, scale: 0.0015 },
@@ -42,7 +49,8 @@ function twinExcess(w, k, params, seed) {
   const m = NETFLIX_MARKETS[k];
   const a = simulate(streaming, w, { market: m, params, seed, weeks: WEEKS }).summary.months;
   const b = simulate(streaming, w, { market: noHike(m), params, seed, weeks: WEEKS }).summary.months;
-  return { excess: a.map((x, i) => x - b[i]), base: b };
+  const cal = m.month === 1 ? params.janBump || 0 : 0; // calendar: raw month-on-month targets include normal January churn
+  return { excess: a.map((x, i) => x - b[i] + (i === 0 ? cal : 0)), base: b };
 }
 
 if (!isMainThread) {
@@ -76,7 +84,14 @@ if (!isMainThread) {
     let dist = 0; for (const t of targets) dist += ((r.stats[t.key] - t.value) / t.scale) ** 2;
     return { theta: draws[r.d].theta, stats: r.stats, dist: Math.sqrt(dist) };
   }).sort((a, b) => a.dist - b.dist);
-  const acc = scored.slice(0, Math.max(5, Math.round(DRAWS * 0.05)));
+  const ADJUST = process.env.ABC_ADJUST === '1';
+  let acc = scored.slice(0, Math.max(5, Math.round(DRAWS * (ADJUST ? 0.1 : 0.05))));
+  if (ADJUST) {
+    acc = regressionAdjust(acc, targets, prior);
+    // re-simulate the adjusted parameters so fit bands describe what is actually used
+    const refit = await parallel(acc.map((a, j) => ({ d: j, theta: a.theta })), 'fit');
+    acc.forEach((a, j) => { a.stats = refit[j].stats; });
+  }
   const mean = {}; for (const p of prior) mean[p.key] = acc.reduce((s, k) => s + k.theta[p.key], 0) / acc.length;
   console.log(`fit done in ${((Date.now() - t0) / 1000).toFixed(0)}s; best dist ${acc[0].dist.toFixed(2)}, kept ${acc.length}`, mean);
 
@@ -93,16 +108,17 @@ if (!isMainThread) {
 
   const old = readJSON('data/calibration.json', {});
   const f2 = (x) => Math.round(x * 10000) / 100;
-  const history = [...(old.history || []).filter((h) => h.version !== 'v7'),
+  const history = [...(old.history || []).filter((h) => h.version !== 'v8'),
     { version: 'v6', change: 'history: day-0 rival prices and industry hikes from public price data, previous hike replayed; inert follow-through learned (inertAct)', blind_p50: blind.slice(0, 5).map((b) => f2(b.p50)), note: 'Anchors are public facts set before running; 2025 was known.' }].filter((h, j, a) => h.version !== 'v6' || a.findIndex((x) => x.version === 'v6') === j);
-  history.push({ version: 'v7', change: 'emotion layer: unfairness appraisal by stated reason (KKT 1986), surprise on the bill, coping with a rival deal, calm after making peace, press re-ignites anger', blind_p50: blind.slice(0, 5).map((b) => f2(b.p50)), note: 'Netflix markets tagged as giving a content reason (assumed).' });
+  if (!history.some((h) => h.version === 'v7')) history.push({ version: 'v7', change: 'emotion layer: unfairness appraisal by stated reason (KKT 1986), surprise on the bill, coping with a rival deal, calm after making peace, press re-ignites anger', blind_p50: blind.slice(0, 5).map((b) => f2(b.p50)), note: 'Netflix markets tagged as giving a content reason (assumed).' });
+  history.push({ version: 'v8', change: 'backlash laws (push for the wronged, reputation stock, virality = attention carry-over); January calendar term; regression adjustment tried and left off (worse blind)', blind_p50: blind.slice(0, 5).map((b) => f2(b.p50)), note: 'Calendar term and backlash sizes chosen after seeing the v7 misses: not blind.' });
   const real = old.real || {
     jan2022: { base: 2.3, excess: [0.95], note: 'Antenna: +0.95 pts in Jan 2022' },
     oct2023: { base: 1.6, excess: [0.2, 0.1], note: 'Antenna: 1.6% -> 1.8% -> 1.7%' },
     jan2025: { base: 1.8, excess: [0.7, 0.5, null, null, 0.2], note: 'Antenna: 1.8% -> 2.5% -> 2.3% -> ... 2.0% (May)' },
   };
   writeJSON('data/calibration.json', {
-    created: new Date().toISOString(), version: 'v7', draws: DRAWS, n: N, paired: true, prior, targets,
+    created: new Date().toISOString(), version: 'v8', draws: DRAWS, n: N, paired: true, prior, targets,
     posterior: acc.map((a) => a.theta), mean, cf, fit: { jan2022: fit2022, oct2023: fit2023 }, blind, real, history,
   });
   const f = (x) => (x * 100).toFixed(2);

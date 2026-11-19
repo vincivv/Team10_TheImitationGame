@@ -58,3 +58,29 @@ export function stats(values) {
   const mean = v.reduce((a, b) => a + b, 0) / v.length;
   return { mean, p10: quantile(v, 0.1), p50: quantile(v, 0.5), p90: quantile(v, 0.9) };
 }
+
+// Blend with a naive forecast (v8). An engine that gets direction right but overshoots size can be
+// pulled toward a simple baseline ("no change", or the average of past cases). The weight on the
+// engine is learned only from OTHER held-out cases (nested leave-one-out), so the blended forecast for
+// a case never sees that case's answer. cases: [{ group, pred, naive, real }]; returns the weight w in
+// [0, 1] that minimizes mean absolute error of naive + w·(pred − naive) on the given cases.
+export function blendWeight(cases, grid = 20) {
+  let best = 1, bestErr = Infinity;
+  for (let k = 0; k <= grid; k++) {
+    const w = k / grid;
+    let e = 0; for (const c of cases) e += Math.abs(c.naive + w * (c.pred - c.naive) - c.real);
+    if (e < bestErr - 1e-12) { bestErr = e; best = w; }
+  }
+  return best;
+}
+
+/** Nested leave-one-group-out blend: each group's weight is fitted on the other groups only. */
+export function nestedBlend(cases) {
+  const groups = [...new Set(cases.map((c) => c.group))];
+  return groups.map((g) => {
+    const w = blendWeight(cases.filter((c) => c.group !== g));
+    const mine = cases.filter((c) => c.group === g);
+    const mae = (f) => mine.reduce((a, c) => a + Math.abs(f(c) - c.real), 0) / mine.length;
+    return { group: g, weight: w, maeEngine: mae((c) => c.pred), maeNaive: mae((c) => c.naive), maeBlend: mae((c) => c.naive + w * (c.pred - c.naive)) };
+  });
+}
