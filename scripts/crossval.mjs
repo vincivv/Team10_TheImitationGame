@@ -13,10 +13,10 @@ import { streaming, NETFLIX_MARKETS } from '../packs/streaming.js';
 
 const WEEKS = 20;
 const noHike = (m) => ({ ...m, tiers: m.tiers.map((t) => ({ ...t, new: t.old })) });
-// Same prior as scripts/calibrate.mjs (v5)
+// Same prior as scripts/calibrate.mjs (v6)
 const prior = [
   { key: 'aEmail', lo: 0.03, hi: 0.4 }, { key: 'aBill', lo: 0.08, hi: 0.9 }, { key: 'Akeep', lo: 20, hi: 160 },
-  { key: 'sigma', lo: 2.5, hi: 10 }, { key: 'kAnger', lo: 0, hi: 3 }, { key: 'altFit', lo: 0.03, hi: 0.95 }, { key: 'rhoUp', lo: 0.003, hi: 0.06 },
+  { key: 'sigma', lo: 2.5, hi: 10 }, { key: 'kAnger', lo: 0, hi: 3 }, { key: 'altFit', lo: 0.03, hi: 0.95 }, { key: 'rhoUp', lo: 0.003, hi: 0.06 }, { key: 'inertAct', lo: 0.015, hi: 0.1 },
 ];
 // Real excess churn (Antenna), as fractions; month index -> value
 const REAL = { jan2022: { 0: 0.0095 }, oct2023: { 0: 0.002, 1: 0.001 }, jan2025: { 0: 0.007, 1: 0.005, 4: 0.002 } };
