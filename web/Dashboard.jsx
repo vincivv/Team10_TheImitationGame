@@ -5,7 +5,7 @@ import GeoMap, { STATE_NAME } from './GeoMap.jsx';
 import River, { STATE_COLORS } from './River.jsx';
 import Brain, { REGIONS } from './Brain.jsx';
 import Radial from './Radial.jsx';
-import { DotColumns, DotRows, Swarm } from './Viz.jsx';
+import { DotColumns, DotRows, Swarm, Heatmap } from './Viz.jsx';
 
 // Dashboard: a company's own customers, rebuilt as synthetic twins, then a decision tested on them.
 // Customers → Market → Decision → Crowd → Minds → Verdict, all in the sidebar with keyboard shortcuts.
@@ -60,6 +60,7 @@ export default function Dashboard({ onSignOut }) {
   const [meta, setMeta] = useState(null);
   const [res, setRes] = useState({});
   const [runs, setRuns] = useState([]);
+  const [activeRun, setActiveRun] = useState(null);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const [extra, setExtra] = useState({});
@@ -79,7 +80,9 @@ export default function Dashboard({ onSignOut }) {
       if (m.type === 'error') { setErr(m.message.split('\n')[0]); setBusy(null); }
       if (m.type === 'result') {
         setRes((r) => ({ ...r, [m.id]: m })); setBusy(null);
-        setRuns((rs) => [{ key: `${m.id}-${Date.now()}`, id: m.id, result: m, levers: m.levers }, ...rs].slice(0, 6));
+        const key = `${m.id}-${Date.now()}`;
+        setRuns((rs) => [{ key, id: m.id, result: m, levers: m.levers }, ...rs].slice(0, 8));
+        setActiveRun(key);
       }
     };
     w.postMessage({ type: 'init' });
@@ -166,7 +169,7 @@ export default function Dashboard({ onSignOut }) {
                 const w = verdictWord(r.result, co);
                 const price = r.levers[co.price.key], why = co.reasons.find(([v]) => v === r.levers.framing)?.[1];
                 return (
-                  <button key={r.key} className="ds-run" onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setStep('verdict'); }}>
+                  <button key={r.key} className={`ds-run ${r.key === activeRun ? 'on' : ''}`} onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setLevers((l) => ({ ...l, [companyId]: { ...l[companyId], ...r.levers } })); setActiveRun(r.key); setStep('verdict'); }}>
                     <span className="ds-run-t">${price} · {why}</span><span className={`ds-pill ${w === 'HOLD' ? 'bad' : 'good'}`}>{w}</span>
                   </button>
                 );
@@ -196,13 +199,20 @@ export default function Dashboard({ onSignOut }) {
           {step === 'decision' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
           {step === 'crowd' && <CrowdScreen co={co} result={result} busy={busy} />}
           {step === 'minds' && <MindsScreen co={co} result={result} busy={busy} />}
-          {step === 'verdict' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} />}
+          {step === 'verdict' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} runLabel={runLabel(co, result)} />}
           {step === 'proof' && <ProofScreen soda={extra.soda} />}
           {step !== 'market' && step !== 'decision' && <Next steps={steps} step={step} setStep={setStep} />}
         </main>
       </div>
     </div>
   );
+}
+
+function runLabel(co, r) {
+  if (!r) return '';
+  const L = r.levers, why = co.reasons.find(([v]) => v === L.framing)?.[1] || '';
+  const offer = co.offers && L.saveOffer && L.saveOffer !== 'none' ? ' · ' + co.offers.find(([v]) => v === L.saveOffer)?.[1] : '';
+  return '$' + L[co.price.key] + ' · ' + why + offer;
 }
 
 function verdictWord(result, co) {
@@ -432,53 +442,63 @@ function CrowdScreen({ co, result, busy }) {
   );
 }
 
-/* ---------------- 5. minds ---------------- */
+/* ---------------- 5. minds: emotion heatmap ---------------- */
 function MindsScreen({ co, result, busy }) {
   const [w, setW] = useState(1);
   const series = result?.rep.series;
   useEffect(() => {
     if (!series) return;
-    const id = setInterval(() => setW((x) => (x >= series.length ? 1 : x + 1)), 1100);
+    const id = setInterval(() => setW((x) => (x >= series.length ? 1 : x + 1)), 900);
     return () => clearInterval(id);
   }, [series]);
-  if (!result) return <><Head title="Inside the crowd's head" /><Waiting busy={busy} /></>;
-  const s2 = series, why = result.rep.summary.whyLeft || {};
-  const maxA = Math.max(...s2.map((r) => r.anger), 1e-9), maxP = Math.max(...s2.map((r) => r.press), 1e-9), maxC = Math.max(...s2.map((r) => r.cancelRate), 1e-9);
-  const tot = Object.entries(why).filter(([k]) => k !== 'normal churn').reduce((a, [, v]) => a + v, 0) || 1;
-  const share = (k) => (why[k] || 0) / tot;
-  const r = s2[w - 1], a = r.anger / maxA;
-  const heat = {
-    notice: r.press / maxP, anger: a,
-    fair: a * (0.35 + 0.65 * Math.min(1, share('feels unfair') * 1.6)),
-    pain: (r.cancelRate / maxC) * (0.4 + 0.6 * Math.min(1, share('price pain') * 1.6)),
-    habit: r.subs / s2[0].subs,
-  };
+  const rows = useMemo(() => {
+    if (!series) return null;
+    const why = result.rep.summary.whyLeft || {};
+    const tot = Object.entries(why).filter(([k]) => k !== 'normal churn').reduce((a, [, v]) => a + v, 0) || 1;
+    const share = (k) => (why[k] || 0) / tot;
+    const maxA = Math.max(...series.map((r) => r.anger), 1e-9), maxP = Math.max(...series.map((r) => r.press), 1e-9), maxC = Math.max(...series.map((r) => r.cancelRate), 1e-9);
+    return REGIONS.map((g) => ({
+      key: g.key, name: g.name, line: g.line,
+      values: series.map((r) => {
+        const a = r.anger / maxA;
+        if (g.key === 'notice') return r.press / maxP;
+        if (g.key === 'anger') return a;
+        if (g.key === 'fair') return a * (0.35 + 0.65 * Math.min(1, share('feels unfair') * 1.6));
+        if (g.key === 'pain') return (r.cancelRate / maxC) * (0.4 + 0.6 * Math.min(1, share('price pain') * 1.6));
+        return r.subs / series[0].subs;
+      }),
+    }));
+  }, [series, result]);
+  if (!result) return <><Head title="What the crowd felt" /><Waiting busy={busy} /></>;
   return (
     <>
-      <Head title="Inside the crowd's head" />
-      <div className="mind">
-        <div className="bare mind-stage"><Brain heat={heat} />
-          <div className="mind-week"><span className="dotnum">W{String(w).padStart(2, '0')}</span><span className="db-label">drag to turn</span></div>
-        </div>
-        <div className="mind-side">
-          <div className="db-card">
-            <span className="db-label">Week {w} of {s2.length}</span>
-            <input type="range" min="1" max={s2.length} value={w} onChange={(e) => setW(+e.target.value)} aria-label="Week" />
-            {REGIONS.map((g) => (
-              <div className="mind-r" key={g.key}>
-                <div className="mind-rh"><b>{g.name}</b><span>{Math.round(Math.min(1, heat[g.key]) * 100)}</span></div>
-                <div className="mind-bar"><i style={{ width: `${Math.min(1, heat[g.key]) * 100}%`, background: g.key === 'habit' ? '#c9cfd0' : 'linear-gradient(90deg,#ff4d1f,#ffd166)' }} /></div>
-              </div>
-            ))}
-          </div>
-          <div className="db-card"><span className="db-label">Why the extra people left</span><DotRows items={whyRows(result, true)} /></div>
+      <Head title="What the crowd felt" />
+      <div className="rp-grid">
+        <section className="rp">
+          <div className="rp-h"><span>Emotion signals · week by week</span><span>Week {w} of {series.length}</span></div>
+          <div className="rp-b"><Heatmap rows={rows} weeks={series.length} current={w} /></div>
+          <div className="rp-f">Brighter cells: more of the crowd felt it that week. Signals come from the engine's crowd anger, press heat and reasons for leaving.</div>
+        </section>
+        <div className="rp-col">
+          <section className="rp">
+            <div className="rp-h"><span>This week</span><span>W{String(w).padStart(2, '0')}</span></div>
+            <table className="rp-t">
+              <tbody>{rows.map((r) => (
+                <tr key={r.key}><td>{r.name}</td><td className="rp-bar"><i style={{ width: `${Math.round(Math.min(1, r.values[w - 1]) * 100)}%` }} /></td><td className="n">{Math.round(Math.min(1, r.values[w - 1]) * 100)}</td></tr>
+              ))}</tbody>
+            </table>
+          </section>
+          <section className="rp">
+            <div className="rp-h"><span>Why the extra people left</span></div>
+            <div className="rp-b"><DotRows items={whyRows(result, true)} /></div>
+          </section>
         </div>
       </div>
     </>
   );
 }
 
-/* ---------------- 6. verdict ---------------- */
+/* ---------------- 6. verdict: a decision memo ---------------- */
 const ACTION_WORD = { roll_out: 'GO', stage: 'STAGE IT', pilot: 'PILOT FIRST', hold: 'HOLD' };
 const ACTION_WHY = {
   roll_out: 'Clears every limit in nearly every future. Roll it out.',
@@ -486,43 +506,72 @@ const ACTION_WHY = {
   pilot: 'Run it on a small group first and watch month-one churn before rolling out.',
   hold: 'No plan clears the limits. Keep the price and redesign the plan.',
 };
-function VerdictScreen({ co, result, busy, decision }) {
-  if (!result) return <><Head title="The verdict" /><Waiting busy={busy} /></>;
+function VerdictScreen({ co, result, busy, decision, runLabel }) {
+  if (!result) return <><Head title="Decision memo" /><Waiting busy={busy} /></>;
   const quickWord = verdictWord(result, co);
   const rec = co.id === 'streamly' ? decision?.recommendation : null;
   const recPlan = rec && decision.plans.find((x) => x.id === rec.pickId), recS = rec && rec.scores.find((x) => x.id === rec.pickId);
   const word = rec ? (ACTION_WORD[rec.action] || String(rec.action).toUpperCase()) : quickWord;
   const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, base = co.id === 'gym' ? 2e6 : 1e7;
+  const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const why = rec ? ACTION_WHY[rec.action] : word === 'HOLD' ? `At this price ${co.rival} wins too many people. Try a smaller step, or explain the rise.` : word === 'STAGE IT' ? 'Worth doing; start with part of the base and watch month-one churn.' : 'Clears the bar in nearly every future.';
   return (
-    <div className="vd2">
-      <div className="vd2-top">
-        <span className="db-label">{rec ? `Full decision run · ${decision.run.futures.toLocaleString()} futures · ${decision.run.strategiesSearched.toLocaleString()} plans searched` : `Quick check · ${result.nFutures} futures`}</span>
-        <div className={`vd2-word ${word === 'HOLD' ? 'ink' : ''}`}>{word}</div>
-        {rec && <span className="vd2-grade">Confidence: {rec.grade}</span>}
-        <p className="vd2-why">{rec ? <><b>{recPlan?.name}.</b> {ACTION_WHY[rec.action] || ''}</> : word === 'HOLD' ? `At this price ${co.rival} wins too many people. Try a smaller step, or tell them why.` : word === 'STAGE IT' ? 'Worth doing, but start with part of the base and watch month-one churn.' : 'Clears the bar in nearly every future.'}</p>
-      </div>
-      <div className="db-card vd2-swarm">
-        <div className="vd2-sh"><span className="db-label">Every dot is one possible future · gain vs doing nothing</span><span className="db-label">{rec ? '12-week revenue' : 'Year-1 revenue'}</span></div>
-        <Swarm values={rec ? recPlan?.value : result.gains} fmt={(v) => $M(v, 1)} />
-      </div>
-      <div className="vd2-nums">
-        {rec ? (<>
-          <div><span className="db-label">Median gain · 12 weeks</span><b className="o">{$M(recS.p50, 1)}</b></div>
-          <div><span className="db-label">Extra subscribers lost</span><b>{recS.harmP50.toFixed(2)}%</b></div>
-          <div><span className="db-label">Futures that pass the limits</span><b>{pct(recS.passShare)}</b></div>
-        </>) : (<>
-          <div><span className="db-label">Year-1 revenue</span><b className={result.gain.p50 > 0 ? 'o' : ''}>{$M(result.gain.p50)}</b></div>
-          <div><span className="db-label">Extra {co.unit} lost</span><b>{K(Math.max(0, extraLost))} <small>{pct(extraLost / base, 1)}</small></b></div>
-          <div><span className="db-label">Futures that beat doing nothing</span><b>{pct(result.pGain)}</b></div>
-        </>)}
-      </div>
-      {rec && (
-        <div className="vd2-quick">
-          <span className="db-label">Quick check · your current plan · {result.nFutures} futures</span>
-          <span>{$M(result.gain.p50)} year-1 · {K(Math.max(0, extraLost))} extra lost · beats doing nothing in {pct(result.pGain)} · <b>{quickWord}</b></span>
+    <div className="memo">
+      <header className="memo-h">
+        <div>
+          <span className="rp-k">Decision memo · {co.name} · {today}</span>
+          <h1>{rec ? recPlan?.name : `Standard at $${result.levers[co.price.key]}`}</h1>
         </div>
-      )}
-      <a className="vd2-link" href="/app/index.html" target="_blank" rel="noopener">Engine view: rival moves, segments, assumptions ↗</a>
+        <span className={`memo-badge ${word === 'HOLD' ? 'hold' : ''}`}>{word}</span>
+      </header>
+      <div className="memo-meta">
+        {rec && <span>Full decision run · {decision.run.futures.toLocaleString()} futures · {decision.run.strategiesSearched.toLocaleString()} plans searched</span>}
+        {rec && <span>Confidence: <b>{rec.grade}</b></span>}
+        <span>Your run: <b>{runLabel}</b></span>
+      </div>
+      <div className="rp-grid">
+        <div className="rp-col">
+          <section className="rp">
+            <div className="rp-h"><span>Recommendation</span></div>
+            <div className="rp-b memo-rec"><b>{word}.</b> {why}</div>
+          </section>
+          <section className="rp">
+            <div className="rp-h"><span>Key figures</span><span>vs doing nothing</span></div>
+            <table className="rp-t">
+              <tbody>
+                {rec && (<>
+                  <tr><td>Revenue gain, 12 weeks (median)</td><td className="n o">{$M(recS.p50, 1)}</td></tr>
+                  <tr><td>80% of futures fall between</td><td className="n">{$M(recS.p10, 0)} and {$M(recS.p90, 0)}</td></tr>
+                  <tr><td>Extra subscribers lost</td><td className="n">{recS.harmP50.toFixed(2)}%</td></tr>
+                  <tr><td>Futures that pass the limits</td><td className="n">{pct(recS.passShare)}</td></tr>
+                </>)}
+                <tr className="sub"><td>{rec ? 'Your run · ' : ''}Year-1 revenue · {result.nFutures} futures</td><td className="n">{$M(result.gain.p50)}</td></tr>
+                <tr className="sub"><td>{rec ? 'Your run · ' : ''}Extra {co.unit} lost</td><td className="n">{K(Math.max(0, extraLost))} ({pct(extraLost / base, 1)})</td></tr>
+                <tr className="sub"><td>{rec ? 'Your run · ' : ''}Futures that beat doing nothing</td><td className="n">{pct(result.pGain)}</td></tr>
+              </tbody>
+            </table>
+          </section>
+          {rec && rec.tests && (
+            <section className="rp">
+              <div className="rp-h"><span>Checks</span><span>{rec.tests.filter((t) => t.pass).length} of {rec.tests.length} pass</span></div>
+              <table className="rp-t">
+                <tbody>{rec.tests.map((t) => <tr key={t.id}><td><i className={`chk ${t.pass ? 'ok' : 'no'}`} />{t.label}</td><td className="n dim">{t.detail}</td></tr>)}</tbody>
+              </table>
+            </section>
+          )}
+        </div>
+        <div className="rp-col">
+          <section className="rp">
+            <div className="rp-h"><span>Outcome distribution · each dot is one future</span><span>{rec ? `${decision.run.futures.toLocaleString()} futures` : `${result.nFutures} futures`}</span></div>
+            <div className="rp-b"><Swarm values={rec ? recPlan?.value : result.gains} fmt={(v) => $M(v, 1)} height={300} /></div>
+            <div className="rp-f">Gain vs doing nothing, {rec ? '12-week revenue' : 'year-1 revenue'}. Dots right of the dashed line make money.</div>
+          </section>
+          <section className="rp">
+            <div className="rp-h"><span>Further reading</span></div>
+            <div className="rp-b"><a className="vd2-link" href="/app/index.html" target="_blank" rel="noopener">Engine view: rival moves, segments, assumptions ↗</a></div>
+          </section>
+        </div>
+      </div>
     </div>
   );
 }

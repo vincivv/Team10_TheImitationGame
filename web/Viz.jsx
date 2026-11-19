@@ -89,3 +89,35 @@ export function Swarm({ values, height = 230, fmt }) {
   }, [values]);
   return <canvas ref={cv} style={{ width: '100%', height, display: 'block' }} />;
 }
+
+// Emotion heatmap: rows = feelings, columns = weeks. Each cell is a cluster of glowing dots;
+// more dots and hotter colour = the crowd feels it more that week. The current week is outlined.
+const HM = [[40, 48, 52], [140, 40, 20], [255, 77, 0], [255, 170, 60], [255, 236, 200]];
+const hm = (a) => { const x = Math.min(0.999, Math.max(0, a)) * (HM.length - 1), i = Math.floor(x), t = x - i, A = HM[i], B = HM[i + 1]; return `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * t)).join(',')})`; };
+export function Heatmap({ rows, weeks, current, height = 360 }) {
+  const cv = useCanvas((ctx, W, H) => {
+    const L = 130, T = 6, B = 26, cw = (W - L) / weeks, ch = (H - T - B) / rows.length;
+    ctx.font = '600 11px "JetBrains Mono", monospace'; ctx.textBaseline = 'middle';
+    rows.forEach((row, r) => {
+      const y0 = T + r * ch;
+      ctx.fillStyle = '#c9cfd0'; ctx.textAlign = 'left'; ctx.fillText(row.name.toUpperCase(), 0, y0 + ch / 2);
+      for (let w = 0; w < weeks; w++) {
+        const v = Math.min(1, Math.max(0, row.values[w] || 0)), x0 = L + w * cw;
+        ctx.fillStyle = 'rgba(255,255,255,0.025)'; ctx.fillRect(x0 + 1, y0 + 1, cw - 2, ch - 2);
+        const n = Math.round(6 + v * 70);
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = hm(0.15 + v * 0.85);
+        for (let d = 0; d < n; d++) {
+          const hx = Math.sin((r * 97 + w * 31 + d) * 12.9898) * 43758.5453, hy = Math.sin((r * 53 + w * 17 + d) * 78.233) * 12543.1;
+          ctx.fillRect(x0 + 3 + (hx - Math.floor(hx)) * (cw - 7), y0 + 3 + (hy - Math.floor(hy)) * (ch - 7), 1.8, 1.8);
+        }
+        ctx.globalCompositeOperation = 'source-over';
+      }
+    });
+    ctx.textAlign = 'center'; ctx.fillStyle = '#8d979a'; ctx.font = '500 10.5px "JetBrains Mono", monospace';
+    for (let w = 0; w < weeks; w++) ctx.fillText(`W${String(w + 1).padStart(2, '0')}`, L + w * cw + cw / 2, H - 10);
+    if (current) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.strokeRect(L + (current - 1) * cw + 0.5, T + 0.5, cw - 1, H - T - B - 1); }
+    ctx.textBaseline = 'alphabetic';
+    return false;
+  }, [rows, weeks, current]);
+  return <canvas ref={cv} style={{ width: '100%', height, display: 'block' }} />;
+}
