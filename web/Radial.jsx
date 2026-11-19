@@ -57,7 +57,7 @@ export default function Radial({ frames, nDisp, weeks, labels, playKey, turning 
       if (O.turning) rot += (now - last) * 0.000018; last = now;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#07090a'; ctx.fillRect(0, 0, W, H);
-      const free = Math.max(320, W - 340), cx = free / 2 + 10, cy = H * 0.45, R = Math.min(free * 0.32, H * 0.31);
+      const narrow = W < 700, free = narrow ? W : Math.max(320, W - 340), cx = narrow ? W / 2 : free / 2 + 10, cy = H * (narrow ? 0.5 : 0.45), R = Math.min(free * (narrow ? 0.19 : 0.32), H * 0.31);
       // faint guides
       ctx.strokeStyle = 'rgba(255,255,255,0.05)'; ctx.lineWidth = 1;
       for (const f of [0.35, 0.6, 0.85, 1.12]) { ctx.beginPath(); ctx.arc(cx, cy, R * f, 0, 6.2832); ctx.stroke(); }

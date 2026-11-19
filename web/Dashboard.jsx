@@ -79,6 +79,8 @@ function CoAvatar({ c, sm }) {
 export default function Dashboard({ onSignOut }) {
   const [companyId, setCompanyId] = useState('streamly');
   const [step, setStep] = useState('customers');
+  // phones: keep the active step tab visible in the swipeable tab row
+  useEffect(() => { if (window.innerWidth <= 760) document.querySelector('.ds-nav button.on')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }, [step]);
   const [levers, setLevers] = useState(DEFAULTS);
   const [meta, setMeta] = useState(null);
   const [res, setRes] = useState({});
@@ -312,9 +314,17 @@ function CustomersScreen({ co, result, meta }) {
   );
 }
 
+/* phones: panels stack under the visual instead of floating beside it */
+function useNarrow() {
+  const [n, setN] = useState(() => typeof window !== 'undefined' && window.innerWidth <= 760);
+  useEffect(() => { const f = () => setN(window.innerWidth <= 760); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  return n;
+}
+
 /* ---------------- 2. market ---------------- */
 const COUNTRIES = [['United States', 'ready', '71,160 NVIDIA personas'], ['Canada', 'soon'], ['United Kingdom', 'soon'], ['Germany', 'soon'], ['Japan', 'soon'], ['India', 'soon']];
 function MarketScreen({ co, result, meta, next, nextLabel }) {
+  const narrow = useNarrow();
   const [level, setLevel] = useState('world');
   const [sel, setSel] = useState(null);
   const by = useMemo(() => {
@@ -345,7 +355,7 @@ function MarketScreen({ co, result, meta, next, nextLabel }) {
       : `${co.name}'s customers, state by state. Orange states lose the most people under the current plan.`;
   return (
     <div className="mk-full">
-      <GeoMap level={level} onLevel={setLevel} values={proof ? null : values} selected={proof ? null : s} onSelect={setSel} cities={proof ? CITIES : null} height="calc(100vh - 56px)" padRight={340} padTop={70} />
+      <GeoMap level={level} onLevel={setLevel} values={proof ? null : values} selected={proof ? null : s} onSelect={setSel} cities={proof ? CITIES : null} height={narrow ? '46vh' : 'calc(100vh - 56px)'} padRight={narrow ? 0 : 340} padTop={narrow ? 0 : 70} />
       <div className="mk-title"><h1>{title}</h1></div>
       {level === 'us' && !proof && !result && <div className="mk-wait"><Waiting /></div>}
       <div className="mk-float">
@@ -637,6 +647,7 @@ function ElectionDecision({ co, lv, setLv, run, busy, err, result, next }) {
   );
 }
 function ElectionMap({ co, result, busy, next }) {
+  const narrow = useNarrow();
   const [sel, setSel] = useState(null);
   const by = useMemo(() => {
     if (!result?.voterStates) return null;
@@ -658,7 +669,7 @@ function ElectionMap({ co, result, busy, next }) {
   const won = ranked.filter(([, x]) => x.share >= 0.5).length;
   return (
     <div className="mk-full">
-      <GeoMap level="us" usOnly diverging values={values} selected={s} onSelect={setSel} height="calc(100vh - 56px)" padRight={340} padTop={70} />
+      <GeoMap level="us" usOnly diverging values={values} selected={s} onSelect={setSel} height={narrow ? '46vh' : 'calc(100vh - 56px)'} padRight={narrow ? 0 : 340} padTop={narrow ? 0 : 70} />
       <div className="mk-title"><h1>Where <em className="el-o">Ortiz</em> wins, state by state</h1></div>
       {!result && <div className="mk-wait"><Waiting busy={busy} /></div>}
       <div className="mk-float">
