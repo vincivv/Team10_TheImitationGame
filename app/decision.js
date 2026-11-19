@@ -183,7 +183,7 @@ function renderBrief(r) {
   const harmStress = r.sensitivity.filter((x) => x.label.startsWith('Harm ×')).sort((a, b) => parseFloat(b.label.slice(6)) - parseFloat(a.label.slice(6)))[0];
   const plan = rolloutPlan(r, data.signal, (id) => planOf(id)?.name || id);
   // Same plain-language account the offline run saves, recomputed for the limits on screen.
-  const story = decisionNarrative({ rec: r, run: data.run, plans: data.plans, baseValue: data.baseValue, factors: data.factors, signal: data.signal, backtest: data.backtest, breaks: samePick(r) ? data.breaks : null, retention: samePick(r) ? data.retention : null, rollout: plan, config: data.config, labels: { value: 'Net revenue gain over 12 weeks', harm: 'Extra subscribers lost by week 12', horizon: '12 weeks', rival: 'Rivio' }, testedRange: 'a +$3 Standard increase ($15.99)' });
+  const story = decisionNarrative({ rec: r, run: data.run, plans: data.plans, baseValue: data.baseValue, factors: data.factors, signal: data.signal, backtest: data.backtest, breaks: samePick(r) ? data.breaks : null, retention: samePick(r) ? data.retention : null, rollout: plan, config: data.config, labels: { value: 'Net revenue gain over 12 weeks', harm: 'Extra subscribers lost by week 12', horizon: '12 weeks', rival: 'Rivio' }, testedRange: 'a +$3 Standard increase ($15.99)', rivalPaths: data.rivalPaths, rivalNote: data.rivalNote });
   const acts = samePick(r) ? data.retention.segments.slice(0, 3).map((g) => { const x = bestAction(g); return `${g.name}: ${x ? `${x.label}, ${signedMoney(x.netValueTotal)} net` : 'no action adds value'}`; }) : ['Re-run the decision analysis for this plan.'];
   const li = (x) => `<li>${x}</li>`;
   $('#d-brief').innerHTML = `<div class="brief-head"><h3>One-page decision brief</h3><button class="ghost" id="d-print">Print brief</button></div>
@@ -192,6 +192,7 @@ function renderBrief(r) {
     <section><h4>What must be true</h4><ul>${[`Extra loss stays at or below ${pts(limits.maxHarmPct)} of subscribers`, `Net gain stays above ${limits.minGainPct}% of no-change revenue`, harmStress ? `At ${harmStress.label.slice(6)}× the simulated loss (the backtest's own month-1 error), this plan clears the limits in ${pct(harmStress.passShare)} of futures` : ''].filter(Boolean).map(li).join('')}</ul></section>
     <section><h4>Alternatives</h4><ul>${(others.length ? others : ['All challenger rules selected this plan']).map(li).join('')}${r.runnerUpId ? li(`Runner-up: ${planOf(r.runnerUpId).name}`) : ''}</ul></section>
     <section><h4>Where it breaks</h4><p>${samePick(r) ? breakLine() : 'Re-run the decision analysis for this plan.'}</p></section>
+    ${story.rival.length ? `<section><h4>How Rivio is likely to react</h4><ul>${story.rival.map(li).join('')}</ul></section>` : ''}
     <section><h4>What to watch</h4><p>${w.text} ${w.detail}</p></section>
     <section><h4>What we simulated</h4><ul>${story.simulated.map(li).join('')}</ul></section>
     <section><h4>Main risks</h4><ul>${story.risks.map(li).join('')}</ul></section>

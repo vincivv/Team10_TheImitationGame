@@ -241,6 +241,21 @@ export function rivalMatrix(plan, baseValue, limits, codes, labels) {
   });
 }
 
+/**
+ * How the rival reacts to the pick, path by path, and how the pick's plain version (same price, no extras,
+ * `plan.plainId`) does on the same paths. The rival reacts inside each future, so each plan has its own mix of
+ * paths. Paths seen in fewer than minFutures futures are too thin to judge. Shares of futures, not real odds.
+ */
+export function rivalReaction(plans, baseValue, limits, pickId, paths) {
+  const pick = plans.find((p) => p.id === pickId);
+  if (!pick?.rival?.length || !paths?.length) return null;
+  const plain = pick.plainId && pick.plainId !== pickId ? plans.find((p) => p.id === pick.plainId && p.rival?.length) : null;
+  const mine = rivalMatrix(pick, baseValue, limits, pick.rival, paths);
+  const theirs = plain ? rivalMatrix(plain, baseValue, limits, plain.rival, paths) : null;
+  const futures = pick.rival.length;
+  return { pickId, plainId: plain?.id ?? null, futures, minFutures: Math.max(5, Math.ceil(0.02 * futures)), rows: mine.map((m, c) => ({ ...m, plain: theirs ? theirs[c] : null })) };
+}
+
 /** Share of predefined scenario cells that received enough futures. */
 export function scenarioCoverage(cellOfFuture, allCells, minFutures) {
   const counts = {}; for (const c of cellOfFuture) counts[c] = (counts[c] || 0) + 1;
@@ -362,6 +377,32 @@ export function decisionNarrative(ctx) {
   if (breaks?.box && breaks.lines?.length && breaks.box.baseRate && breaks.box.density / breaks.box.baseRate >= 1.5) risks.push(`${breaks.target === 'failures' ? 'Failures' : 'The weakest futures'} cluster when ${breaks.lines.map(lower).join(' and ')} (${share(breaks.box.density)} of those futures, against ${share(breaks.box.baseRate)} overall).`);
   if (signal && !signal.usable) risks.push(`No early signal is reliable. The best one, ${signal.label}, catches ${share(signal.detection)} of weak futures with ${share(signal.falseAlarm)} false alarms.`);
 
+  // How the rival is likely to react: its most common move, how the pick does then, and the plain version.
+  const rival = [];
+  const rx = pick && ctx.rivalPaths ? rivalReaction(plans, baseValue, rec.limits, rec.pickId, ctx.rivalPaths) : null;
+  if (rx) {
+    const R = labels.rival, move = (r) => lower(r.label), ofAll = (r) => share(r.n / rx.futures);
+    const solid = rx.rows.filter((r) => r.n >= rx.minFutures).sort((a, b) => b.n - a.n);
+    const thin = rx.rows.filter((r) => r.n > 0 && r.n < rx.minFutures);
+    const top = solid[0];
+    if (top) {
+      rival.push(`In the simulations, ${R} most often ${move(top)} (${ofAll(top)} of futures)${solid[1] ? `, then ${move(solid[1])} (${ofAll(solid[1])})` : ''}.`);
+      const meets = top.passShare >= rec.limits.minPassShare;
+      rival.push(`When it does, the pick ${meets ? 'still clears' : 'clears'} every limit in ${meets ? '' : 'only '}${share(top.passShare)} of those futures${meets ? '' : ` (the limits ask for ${share(rec.limits.minPassShare)})`}, with a median gain of ${money(top.median)}.`);
+      const alt = top.plain;
+      if (alt && alt.n >= rx.minFutures) {
+        const gap = top.passShare - alt.passShare, altName = nameOf(rx.plainId), where = `of the futures where ${R} ${move(top)} against it`;
+        rival.push(gap >= 0.1 ? `Without the extras, ${altName} clears the limits in only ${share(alt.passShare)} ${where}, so the rest of the pick's package is what keeps it inside the limits.`
+          : gap <= -0.1 ? `On its own, ${altName} clears the limits in ${share(alt.passShare)} ${where}, more than the pick, so the extras do not help against this move.`
+            : `On its own, ${altName} clears the limits in ${share(alt.passShare)} ${where}, so the extras make little difference against this move.`);
+      }
+      const weak = [...solid].sort((a, b) => a.passShare - b.passShare)[0];
+      if (weak !== top && weak.passShare < top.passShare - 0.01) rival.push(`The pick's weakest case is when ${R} ${move(weak)} (${ofAll(weak)} of futures): it clears the limits in ${share(weak.passShare)} of them.`);
+    }
+    if (thin.length) rival.push(`${R} ${thin.map(move).join(' or ')} in only ${thin.reduce((a, r) => a + r.n, 0)} of ${rx.futures.toLocaleString()} futures, too few to judge how the pick does then.`);
+    if (ctx.rivalNote) rival.push(ctx.rivalNote);
+  }
+
   const doList = [], dontList = [];
   if (rollout?.steps?.length) doList.push(...rollout.steps);
   if (pick && rec.action !== 'roll_out') doList.push('Keep a comparison group on the current price, so the test measures the real effect of the change.');
@@ -385,5 +426,5 @@ export function decisionNarrative(ctx) {
   dontList.push(`Don't quote full-year figures as simulated. Only ${labels.horizon} were simulated, and later months are extrapolated.`);
   dontList.push('Don\'t change the limits after seeing results without recording who changed them and why.');
 
-  return { headline, summary, simulated, results, risks, do: doList, dont: dontList, caveat: 'These results describe simulated futures. They are not probabilities of real outcomes.' };
+  return { headline, summary, simulated, results, risks, rival, do: doList, dont: dontList, caveat: 'These results describe simulated futures. They are not probabilities of real outcomes.' };
 }

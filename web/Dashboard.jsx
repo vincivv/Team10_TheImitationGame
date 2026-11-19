@@ -554,6 +554,8 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
   const doList = top(story?.do, ['Launch', 'Expand', 'Use ']);
   const dontList = top(story?.dont, ["Don't roll out", "Don't go beyond", "Don't rely"]);
   const riskList = story?.risks?.filter((x) => !/cluster|early signal/i.test(x)).slice(0, 3);
+  // how the competitor is likely to react, shown before the next steps (the playbook caveat goes in the footer)
+  const rivalList = story?.rival?.filter((x) => x !== decision.rivalNote).slice(0, 3);
   const word = rec ? (ACTION_WORD[rec.action] || String(rec.action).toUpperCase()) : quickWord;
   const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, base = co.id === 'gym' ? 2e6 : 1e7;
   const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -578,6 +580,7 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
             <div className="rp-h"><span>Recommendation</span></div>
             <div className="rp-b memo-rec"><b>{word}.</b> {story ? story.summary : why}</div>
           </section>
+          <MemoList title={`How ${co.rival} would react`} items={rivalList} foot={decision?.rivalNote} />
           <MemoList title="Next steps" items={doList} tone="do" ordered />
           <section className="rp">
             <div className="rp-h"><span>Key figures</span><span>vs doing nothing</span></div>
