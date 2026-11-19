@@ -1,4 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { LOGOS } from './logos.js';
+
+export function BrandLogo({ name, size = 26 }) {
+  return <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={LOGOS[name]} /></svg>;
+}
 
 // Landing: hero (the name in dots), then problem → how it works → proof → payoff.
 // Every section is one animated picture and a few words.
@@ -28,10 +33,10 @@ export default function Landing({ onEnter }) {
       <section className="lp-built" aria-label="Built with">
         <span className="lp-built-k">Built with</span>
         <div className="lp-built-row">
-          <span className="lp-mark"><b>NVIDIA</b><em>Nemotron-Personas · 12,000 people</em></span>
-          <span className="lp-mark"><b>Claude</b><em>Anthropic · rivals, headlines, interviews</em></span>
-          <span className="lp-mark"><b>Converge</b><em>Enter · built and hosted</em></span>
-          <span className="lp-mark"><b>Antenna</b><em>real churn data · Netflix hikes</em></span>
+          <span className="lp-mark"><span className="lp-logo nv"><BrandLogo name="nvidia" size={30} /><b>NVIDIA</b></span><em>Nemotron-Personas · 12,000 people</em></span>
+          <span className="lp-mark"><span className="lp-logo cl"><BrandLogo name="claude" size={28} /><b>Claude</b></span><em>by Anthropic · rivals, headlines, interviews</em></span>
+          <span className="lp-mark"><span className="lp-logo"><b>Converge</b></span><em>Enter · built and hosted</em></span>
+          <span className="lp-mark"><span className="lp-logo"><b>Antenna</b></span><em>real subscriber churn data</em></span>
         </div>
       </section>
 
@@ -69,6 +74,7 @@ export default function Landing({ onEnter }) {
       <section className="lp-sec">
         <div className="lp-copy">
           <span className="lp-tag">Does it pass?</span>
+          <span className="lp-nf"><BrandLogo name="netflix" size={22} /> Netflix price hikes · Jan 2022, Oct 2023, Jan 2025</span>
           <h2>Tested against real Netflix price hikes.</h2>
           <p>Fitted on 2022 and 2023. Then asked to call 2025.</p>
         </div>

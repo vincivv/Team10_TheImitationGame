@@ -5,7 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 const ORDER = [2, 1, 0, 4, 3]; // top to bottom: premium, standard, cheap tier, rival, cancelled
 export const STATE_COLORS = ['#ffd166', '#ff8a3d', '#ff5d73', '#ff2e1f', '#b07cff'];
 
-export default function River({ frames, nDisp, weeks, labels, height = 460 }) {
+export default function River({ frames, nDisp, weeks, labels, height = 460, colors = STATE_COLORS }) {
   const cv = useRef(null);
   const [t, setT] = useState(weeks);
   const [playing, setPlaying] = useState(true);
@@ -56,7 +56,7 @@ export default function River({ frames, nDisp, weeks, labels, height = 460 }) {
       else last = null;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       const { pos, bands, colW, L } = layout, tf = tRef.current, w0 = Math.floor(tf), f = tf - w0, e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
-      const paths = STATE_COLORS.map(() => new Path2D());
+      const paths = colors.map(() => new Path2D());
       for (let w = 0; w <= Math.min(weeks, w0); w++) {
         const A = pos[w];
         for (let j = 0; j < ids.length; j++) { const k = frames[w * nDisp + ids[j]]; paths[k].rect(A[2 * j], A[2 * j + 1], 1.7, 1.7); }
@@ -68,9 +68,9 @@ export default function River({ frames, nDisp, weeks, labels, height = 460 }) {
           paths[k].rect(A[2 * j] + (B[2 * j] - A[2 * j]) * e, A[2 * j + 1] + (B[2 * j + 1] - A[2 * j + 1]) * e, 1.7, 1.7);
         }
       }
-      ctx.globalCompositeOperation = 'lighter'; paths.forEach((p, k) => { ctx.fillStyle = STATE_COLORS[k]; ctx.globalAlpha = 0.85; ctx.fill(p); }); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'lighter'; paths.forEach((p, k) => { ctx.fillStyle = colors[k]; ctx.globalAlpha = 0.85; ctx.fill(p); }); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       ctx.font = '500 13px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-      ctx.font = '600 11px "JetBrains Mono", monospace'; bands.forEach(({ k, y }) => { ctx.fillStyle = STATE_COLORS[k]; ctx.fillText(labels[k].toUpperCase(), L - 14, y - 1); });
+      ctx.font = '600 11px "JetBrains Mono", monospace'; bands.forEach(({ k, y }) => { ctx.fillStyle = colors[k]; ctx.fillText(labels[k].toUpperCase(), L - 14, y - 1); });
       ctx.textAlign = 'center'; ctx.fillStyle = '#8d979a'; ctx.font = '500 10.5px "JetBrains Mono", monospace'; ctx.textBaseline = 'alphabetic';
       for (let w = 0; w <= weeks; w += 2) ctx.fillText(w === 0 ? 'START' : `W${String(w).padStart(2, '0')}`, L + w * colW + colW / 2, H - 4);
       ctx.strokeStyle = 'rgba(255,255,255,0.06)'; for (let w = 0; w <= weeks; w++) { const x = L + w * colW - 2; ctx.beginPath(); ctx.moveTo(x, 10); ctx.lineTo(x, H - 18); ctx.stroke(); }

@@ -6,6 +6,7 @@ import River, { STATE_COLORS } from './River.jsx';
 import Brain, { REGIONS } from './Brain.jsx';
 import Radial from './Radial.jsx';
 import { DotColumns, DotRows, Swarm, Heatmap } from './Viz.jsx';
+import { election as ELECTION } from '../packs/election.js';
 
 // Dashboard: a company's own customers, rebuilt as synthetic twins, then a decision tested on them.
 // Customers → Market → Decision → Crowd → Minds → Verdict, all in the sidebar with keyboard shortcuts.
@@ -24,6 +25,11 @@ const SIM_STEPS = [
   { id: 'crowd', label: 'Crowd', icon: 'flow', group: 'Results' }, { id: 'minds', label: 'Minds', icon: 'brain', group: 'Results' },
   { id: 'verdict', label: 'Verdict', icon: 'flag', group: 'Results' },
 ];
+const ELECTION_STEPS = [
+  { id: 'decision', label: 'Campaign', icon: 'sliders', group: 'Plan' },
+  { id: 'crowd', label: 'Voters', icon: 'flow', group: 'Results' }, { id: 'verdict', label: 'Verdict', icon: 'flag', group: 'Results' },
+];
+const EL_COLORS = ['#4ea3ff', '#2b5f9e', '#8d979a', '#a0432c', '#ff4d1f'];
 const PROOF_STEPS = [{ id: 'market', label: 'Cities', icon: 'map', group: 'Case study' }, { id: 'proof', label: 'Blind test', icon: 'check', group: 'Case study' }];
 const CITIES = [
   { key: 'philadelphia', name: 'Philadelphia', lon: -75.165, lat: 39.953 }, { key: 'seattle', name: 'Seattle', lon: -122.332, lat: 47.606 },
@@ -32,6 +38,7 @@ const CITIES = [
 const DEFAULTS = {
   streamly: { stdNew: 15.99, framing: 'none', saveOffer: 'none', premPolicy: 'follow', adsNew: 6.99 },
   gym: { gymStd: 43.99, framing: 'none' },
+  d9: { ...ELECTION.defaultLevers },
 };
 const FILES = { streamly: ['streamly_subscribers.csv', '10,000,000'], gym: ['ironhaus_members.csv', '2,000,000'] };
 
@@ -48,6 +55,10 @@ function Icon({ name }) {
     chev: <><path d="M8 10l4 4 4-4" /></>,
     out: <><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" /></>,
     file: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></>,
+    co_streamly: <path d="M9 7.5v9l7.5-4.5z" fill="currentColor" stroke="none" />,
+    co_gym: <><path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" strokeWidth="2.2" /></>,
+    co_d9: <><path d="M5 10h14v9H5z" /><path d="M8.5 10l2-4.5 5 2.2-1.2 2.3" /><path d="M9 14.5h6" /></>,
+    co_soda: <><circle cx="9" cy="14" r="3" /><circle cx="15" cy="9" r="2.2" /><circle cx="15.5" cy="16" r="1.4" /></>,
   };
   return <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[name]}</svg>;
 }
@@ -67,7 +78,7 @@ export default function Dashboard({ onSignOut }) {
   const [switcher, setSwitcher] = useState(false);
   const worker = useRef(null);
   const co = COMPANIES.find((c) => c.id === companyId);
-  const steps = co.kind === 'proof' ? PROOF_STEPS : SIM_STEPS;
+  const steps = co.kind === 'proof' ? PROOF_STEPS : co.kind === 'election' ? ELECTION_STEPS : SIM_STEPS;
   const result = res[companyId] || null;
 
   useEffect(() => {
@@ -92,13 +103,13 @@ export default function Dashboard({ onSignOut }) {
 
   const run = (id = companyId, lv = levers[id]) => {
     const c = COMPANIES.find((x) => x.id === id);
-    if (!worker.current || !meta || !c || c.kind !== 'sim' || busy) return;
+    if (!worker.current || !meta || !c || !c.pack || busy) return;
     setErr(null); setBusy('Imitating…');
     worker.current.postMessage({ type: 'run', id, pack: c.pack, levers: lv, nFutures: 40, seed: 2026 });
   };
-  useEffect(() => { if (meta && co.kind === 'sim' && !res[companyId] && !busy) run(); }, [meta, companyId]); // eslint-disable-line
+  useEffect(() => { if (meta && co.pack && !res[companyId] && !busy) run(); }, [meta, companyId]); // eslint-disable-line
 
-  const switchTo = (id) => { setCompanyId(id); setSwitcher(false); const c = COMPANIES.find((x) => x.id === id); setStep(c.kind === 'proof' ? 'market' : 'customers'); };
+  const switchTo = (id) => { setCompanyId(id); setSwitcher(false); const c = COMPANIES.find((x) => x.id === id); setStep(c.kind === 'proof' ? 'market' : c.kind === 'election' ? 'decision' : 'customers'); };
 
   // keyboard: ⌥1–⌥6 steps, ⌘K switch company, ⌘↵ run, Esc closes
   const keys = useRef({});
@@ -109,7 +120,7 @@ export default function Dashboard({ onSignOut }) {
       const mod = IS_MAC ? e.metaKey : e.ctrlKey;
       if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const s = st[+e.code.slice(5) - 1]; if (s) { e.preventDefault(); setStep(s.id); } }
       else if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setSwitcher((v) => !v); }
-      else if (mod && e.key === 'Enter' && c.kind === 'sim') { e.preventDefault(); go(); }
+      else if (mod && e.key === 'Enter' && c.pack) { e.preventDefault(); go(); }
       else if (e.key === 'Escape') setSwitcher(false);
     };
     window.addEventListener('keydown', on);
@@ -126,8 +137,8 @@ export default function Dashboard({ onSignOut }) {
 
         <div className="ds-sw">
           <button className="ds-co" onClick={() => setSwitcher((v) => !v)} aria-expanded={switcher}>
-            <span className={`ds-avatar ${co.id}`}>{co.name[0]}</span>
-            <span className="ds-co-t"><b>{co.name}</b><em>{co.kind === 'proof' ? 'Case study' : `${co.size}`}</em></span>
+            <span className={`ds-avatar ${co.id}`}><Icon name={`co_${co.id}`} /></span>
+            <span className="ds-co-t"><b>{co.name}</b><em>{co.kind === 'proof' ? 'Case study' : co.kind === 'election' ? 'Just for fun · 13,000 voters' : `${co.size}`}</em></span>
             <Kbd k={`${MOD}K`} />
           </button>
           {switcher && (
@@ -135,8 +146,8 @@ export default function Dashboard({ onSignOut }) {
               <span className="ds-menu-h">Switch company</span>
               {COMPANIES.map((c) => (
                 <button key={c.id} role="menuitem" className={c.id === companyId ? 'on' : ''} onClick={() => switchTo(c.id)}>
-                  <span className={`ds-avatar sm ${c.id}`}>{c.name[0]}</span>
-                  <span className="ds-co-t"><b>{c.name}</b><em>{c.what}{c.kind === 'proof' ? ' · case study' : ''}</em></span>
+                  <span className={`ds-avatar sm ${c.id}`}><Icon name={`co_${c.id}`} /></span>
+                  <span className="ds-co-t"><b>{c.name}</b><em>{c.what}{c.kind === 'proof' ? ' · case study' : c.kind === 'election' ? ' · for fun' : ''}</em></span>
                   {c.id === companyId && <span className="ds-tick">✓</span>}
                 </button>
               ))}
@@ -144,7 +155,7 @@ export default function Dashboard({ onSignOut }) {
           )}
         </div>
 
-        {co.kind === 'sim' && (
+        {co.pack && (
           <button className="ds-new" onClick={() => setStep('decision')}><Icon name="plus" /> New simulation <Kbd k={`${ALT}3`} /></button>
         )}
 
@@ -167,10 +178,9 @@ export default function Dashboard({ onSignOut }) {
               <span className="ds-gh">Recent runs</span>
               {runs.filter((r) => r.id === companyId).slice(0, 4).map((r) => {
                 const w = verdictWord(r.result, co);
-                const price = r.levers[co.price.key], why = co.reasons.find(([v]) => v === r.levers.framing)?.[1];
                 return (
                   <button key={r.key} className={`ds-run ${r.key === activeRun ? 'on' : ''}`} onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setLevers((l) => ({ ...l, [companyId]: { ...l[companyId], ...r.levers } })); setActiveRun(r.key); setStep('verdict'); }}>
-                    <span className="ds-run-t">${price} · {why}</span><span className={`ds-pill ${w === 'HOLD' ? 'bad' : 'good'}`}>{w}</span>
+                    <span className="ds-run-t">{runLabel(co, r.result)}</span><span className={`ds-pill ${w === 'HOLD' ? 'bad' : 'good'}`}>{w}</span>
                   </button>
                 );
               })}
@@ -190,16 +200,18 @@ export default function Dashboard({ onSignOut }) {
           <span className="ds-crumb">{co.name} <i>/</i> <b>{stepLabel}</b></span>
           <span className="ds-top-r">
             {busy && <span className="ds-busy"><span className="si-spin dark" />{busy}</span>}
-            {co.kind === 'sim' && <button className="ds-run-btn" onClick={() => run()} disabled={!meta || !!busy}>Run simulation <Kbd k={`${MOD}↵`} /></button>}
+            {co.pack && <button className="ds-run-btn" onClick={() => run()} disabled={!meta || !!busy}>Run simulation <Kbd k={`${MOD}↵`} /></button>}
           </span>
         </div>
         <main className={`db-main ${step === 'market' || step === 'decision' ? 'full' : ''}`}>
           {step === 'customers' && <CustomersScreen co={co} result={result} meta={meta} />}
           {step === 'market' && <MarketScreen co={co} result={result} meta={meta} next={() => { const i = steps.findIndex((x) => x.id === 'market'); setStep(steps[i + 1].id); }} nextLabel={steps[steps.findIndex((x) => x.id === 'market') + 1]?.label} />}
-          {step === 'decision' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
+          {step === 'decision' && co.kind === 'election' && <ElectionDecision co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
+          {step === 'decision' && co.kind !== 'election' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
           {step === 'crowd' && <CrowdScreen co={co} result={result} busy={busy} />}
           {step === 'minds' && <MindsScreen co={co} result={result} busy={busy} />}
-          {step === 'verdict' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} runLabel={runLabel(co, result)} />}
+          {step === 'verdict' && co.kind === 'election' && <ElectionVerdict co={co} result={result} busy={busy} />}
+          {step === 'verdict' && co.kind !== 'election' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} runLabel={runLabel(co, result)} />}
           {step === 'proof' && <ProofScreen soda={extra.soda} />}
           {step !== 'market' && step !== 'decision' && <Next steps={steps} step={step} setStep={setStep} />}
         </main>
@@ -210,12 +222,14 @@ export default function Dashboard({ onSignOut }) {
 
 function runLabel(co, r) {
   if (!r) return '';
+  if (co.kind === 'election') return `${r.levers.focus} · ${r.levers.tone} · ${r.levers.budget}`;
   const L = r.levers, why = co.reasons.find(([v]) => v === L.framing)?.[1] || '';
   const offer = co.offers && L.saveOffer && L.saveOffer !== 'none' ? ' · ' + co.offers.find(([v]) => v === L.saveOffer)?.[1] : '';
   return '$' + L[co.price.key] + ' · ' + why + offer;
 }
 
 function verdictWord(result, co) {
+  if (co.kind === 'election') return result.winProb >= 0.5 ? 'FAVOURED' : 'UPHILL';
   const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, lossPct = extraLost / (co.id === 'gym' ? 2e6 : 1e7);
   return result.pGain >= 0.9 && lossPct < 0.03 ? 'GO' : result.pGain >= 0.6 ? 'STAGE IT' : 'HOLD';
 }
@@ -430,11 +444,11 @@ function CrowdScreen({ co, result, busy }) {
     <>
       <Head title="The crowd reacts" />
       <div className="cr-wrap">
-        <div className="bare"><River frames={f} nDisp={n} weeks={W} labels={co.states} height={520} /></div>
+        <div className="bare"><River frames={f} nDisp={n} weeks={W} labels={co.states} height={520} colors={co.kind === 'election' ? EL_COLORS : STATE_COLORS} /></div>
         <div className="cr-side">
-          <div className="db-card"><span className="db-label">Why people left</span><DotRows items={whyRows(result)} /></div>
+          {co.kind !== 'election' && <div className="db-card"><span className="db-label">Why people left</span><DotRows items={whyRows(result)} /></div>}
           <div className="db-card"><span className="db-label">Where everyone ended up · week {W}</span>
-            <DotRows items={[1, 0, 2, 3, 4].map((k) => ({ label: co.states[k], value: end[k] / n, color: STATE_COLORS[k] }))} />
+            <DotRows items={(co.kind === 'election' ? [0, 1, 2, 3, 4] : [1, 0, 2, 3, 4]).map((k) => ({ label: co.states[k], value: end[k] / n, color: (co.kind === 'election' ? EL_COLORS : STATE_COLORS)[k] }))} />
           </div>
         </div>
       </div>
@@ -569,6 +583,74 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
           <section className="rp">
             <div className="rp-h"><span>Further reading</span></div>
             <div className="rp-b"><a className="vd2-link" href="/app/index.html" target="_blank" rel="noopener">Engine view: rival moves, segments, assumptions ↗</a></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------- election (for fun): campaign + verdict ---------------- */
+const elName = (l, v) => l.names?.[v] ?? String(v)[0].toUpperCase() + String(v).slice(1);
+function ElectionDecision({ co, lv, setLv, run, busy, err, result, next }) {
+  const W = result?.rep.series.length;
+  return (
+    <div className="dc-full">
+      <div className="el-stage">{result ? <River frames={result.frames} nDisp={result.rep.nDisp} weeks={W} labels={co.states} height={560} colors={EL_COLORS} /> : <Waiting busy={busy} />}</div>
+      <div className="dc-title"><span className="dp-label">Campaign · District 9 (fictional)</span><h1>Can <em>Elena Ortiz</em> win?</h1></div>
+      <aside className="dp">
+        <div className="dp-sec">
+          <span className="dp-h">Campaign plan</span>
+          {ELECTION.levers.map((l) => (
+            <div className="dp-row" key={l.key}>
+              <span className="dp-label">{l.label}</span>
+              <div className="dp-seg">{l.values.map((v) => <button key={v} className={lv[l.key] === v ? 'on' : ''} onClick={() => setLv({ ...lv, [l.key]: v })}>{elName(l, v)}</button>)}</div>
+            </div>
+          ))}
+          <button className="dp-run" onClick={run} disabled={!!busy}>{busy ? busy : 'Run campaign'} {!busy && <Kbd k={`${MOD}↵`} />}</button>
+          {err && <span className="dp-err">{err}</span>}
+        </div>
+      </aside>
+      <div className="dc-read">
+        {result ? (<>
+          <div><span className="dp-label">Ortiz wins in</span><b className={result.winProb >= 0.5 ? 'o' : ''}>{pct(result.winProb)}</b></div>
+          <div><span className="dp-label">Two-party share</span><b>{result.stats.shareA.p50.toFixed(1)}%</b></div>
+          <div><span className="dp-label">Turnout</span><b>{result.stats.turnout.p50.toFixed(0)}%</b></div>
+          <span className="dp-meta">{result.nFutures} futures · default playbook wins {pct(result.baseWin)}</span>
+        </>) : <span className="dp-meta">{busy || 'Waiting for the engine…'}</span>}
+      </div>
+      {result && <button className="dc-next" onClick={next}>Next: Voters <Kbd k={`${ALT}2`} /></button>}
+    </div>
+  );
+}
+function ElectionVerdict({ co, result, busy }) {
+  if (!result) return <><Head title="Campaign memo" /><Waiting busy={busy} /></>;
+  const word = verdictWord(result, co), s2 = result.stats;
+  return (
+    <div className="memo">
+      <header className="memo-h">
+        <div><span className="rp-k">Campaign memo · District 9 (fictional) · just for fun</span><h1>{runLabel(co, result)}</h1></div>
+        <span className={`memo-badge ${word === 'UPHILL' ? 'hold' : ''}`}>{word}</span>
+      </header>
+      <div className="rp-grid">
+        <div className="rp-col">
+          <section className="rp">
+            <div className="rp-h"><span>Key figures</span><span>{result.nFutures} futures</span></div>
+            <table className="rp-t"><tbody>
+              <tr><td>Ortiz wins</td><td className="n o">{pct(result.winProb)}</td></tr>
+              <tr><td>Default playbook wins</td><td className="n">{pct(result.baseWin)}</td></tr>
+              <tr><td>Two-party share (median)</td><td className="n">{s2.shareA.p50.toFixed(1)}%</td></tr>
+              <tr><td>80% of futures fall between</td><td className="n">{s2.shareA.p10.toFixed(1)}% and {s2.shareA.p90.toFixed(1)}%</td></tr>
+              <tr><td>Turnout</td><td className="n">{s2.turnout.p50.toFixed(1)}%</td></tr>
+            </tbody></table>
+          </section>
+          <section className="rp"><div className="rp-h"><span>How it's grounded</span></div>
+            <div className="rp-b memo-rec">13,000 Nemotron voters from seven swing states. Door-knocking, ads that fade, attacks and backlash use effect sizes from field experiments (Green and Gerber; Kalla and Broockman).</div></section>
+        </div>
+        <div className="rp-col">
+          <section className="rp">
+            <div className="rp-h"><span>Shift vs the default playbook · each dot is one future</span><span>points of vote share</span></div>
+            <div className="rp-b"><Swarm values={result.gains} fmt={(v) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(2)} pts`} height={300} /></div>
           </section>
         </div>
       </div>

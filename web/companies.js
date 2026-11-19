@@ -20,6 +20,12 @@ export const COMPANIES = [
     unit: 'members',
   },
   {
+    id: 'd9', kind: 'election', pack: 'election', name: 'District 9', what: 'Election campaign',
+    size: '13,000 voters', question: 'Can Elena Ortiz win?', proof: 'Field-experiment effect sizes',
+    rival: 'Mark Hale', unit: 'voters',
+    states: ['Ortiz · likely', 'Ortiz · unlikely', 'Undecided', 'Hale · unlikely', 'Hale · likely'],
+  },
+  {
     id: 'soda', kind: 'proof', name: 'Sparkle Soda', what: 'Soft drinks',
     size: '4 real cities', question: 'What does a city soda tax do to sales?', proof: 'Blind-tested on 4 real soda taxes',
   },
