@@ -131,3 +131,33 @@ export function dominant(components) {
   for (let j = 1; j < components.length; j++) if (components[j] > components[k]) k = j;
   return k;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Backlash (v8). Before v8 a viral backlash only made more people notice a change, and after a price
+// rise nearly everyone notices anyway, so viral and calm worlds ended almost the same (+0.3%).
+// Real backlashes change behaviour directly: Qwikster 2011 added roughly a third to the loss from the
+// price change alone; boycott damage tracks online volume and duration (Hansen et al. 2018, 78
+// firestorms) and fades over months (Chavis & Leslie 2009: back within 5% by ~6 months); a boycott
+// leaves buyers more price sensitive afterwards (Hendel, Lach & Spiegel 2017).
+//   backlashPush: at full online heat, people who feel wronged (aware, judged it unfair, not at peace)
+//                 cancel this many times more often than usual on top of their normal rate (assumed 0.7:
+//                 sized so a viral world loses 15–40% more than a calm one, the range of the cases above).
+//   heatFull:     online buzz level that counts as full heat (scale of the buzz index).
+//   repKeep:      weekly share of a reputation hit that lingers: 0.93 ≈ 10-week half-life.
+//   repSens:      a fully damaged reputation makes everyone up to 40% more price sensitive (assumed).
+//   viralBase / viralSlope: how slowly online attention dies down, by virality: self-excitation
+//                 (Hawkes branching) near 0.5 for media-driven spikes and 0.85+ for organic viral bursts
+//                 (Crane & Sornette 2008).
+Object.assign(LAWS, { backlashPush: 0.7, heatFull: 0.6, repKeep: 0.93, repSens: 0.4, viralBase: 0.4, viralSlope: 0.15 });
+
+/** Online heat on a 0..1 scale from a buzz index. */
+export const heatOf = (buzz, L = LAWS) => Math.min(1, Math.max(0, buzz) / L.heatFull);
+
+/** Cancel-hazard multiplier for someone who feels wronged while a backlash is running. */
+export const backlashMult = (heat, wronged, L = LAWS) => (wronged ? 1 + L.backlashPush * heat : 1);
+
+/** Reputation damage stock: fed by heat, fading slowly. */
+export const repStep = (rep, heat, L = LAWS) => L.repKeep * rep + (1 - L.repKeep) * heat;
+
+/** How long online attention lingers (weekly carry-over) for a given virality. */
+export const attentionCarry = (virality, L = LAWS) => Math.min(0.9, Math.max(L.viralBase, L.viralBase + L.viralSlope * virality));

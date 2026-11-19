@@ -1,9 +1,9 @@
 {
-  "version": 1,
+  "version": 2,
   "status": "DRAFT",
   "approved_by": null,
   "approved_at": null,
-  "note": "Draft limits. Preliminary results were seen before they were set, so they are not blind. The harm limit is anchored on public Netflix January 2025 churn figures; the team must approve or change these values.",
+  "note": "Draft limits. Preliminary results were seen before they were set, so they are not blind. The harm limit is anchored on public Netflix January 2025 churn figures; the team must approve or change these values. v2 (v8 engine): harm stress taken from the backtest's own month-1 error; harsh-world stress tests count (a world breaks if the pick's average gain turns negative or it clears the limits in under half of that world's futures); a full-year rule joins the challengers (4 of 5 must agree).",
   "limits": {
     "min_gain_pct": 5,
     "max_harm_pct": 1.5,
@@ -14,10 +14,11 @@
     "bootstrap": 500,
     "seed": 20261118,
     "stability_min": 0.8,
-    "rule_agreement_min": 3,
+    "rule_agreement_min": 4,
     "tie_tolerance": 0.01,
-    "harm_stress": [0.6, 1.5],
-    "backtest_min_coverage": 0.6
+    "harm_stress": "backtest",
+    "backtest_min_coverage": 0.6,
+    "stress_min_pass": 0.5
   },
   "run": {
     "households": 20000,

@@ -1,6 +1,6 @@
 // Executive decision view. Uses the same engine/decision.js as the offline run, so moving a
 // limit recalculates the recommendation in the browser.
-import { decide, limitsFromConfig, optionsFromConfig, scorePlan, dotQuantiles, rivalMatrix, scenarioCoverage, quantileOf } from '../engine/decision.js';
+import { decide, limitsFromConfig, optionsFromConfig, scorePlan, dotQuantiles, rivalMatrix, scenarioCoverage, quantileOf, rolloutPlan } from '../engine/decision.js';
 import { dotplot } from './charts.js';
 
 const $ = (s) => document.querySelector(s);
@@ -12,6 +12,7 @@ const K = (v) => `${Math.round(v / 1e3).toLocaleString()}K`;
 const ACTION = {
   roll_out: { label: 'Roll out', tone: 'good', text: 'The plan clears the limits and every confidence test.' },
   stage: { label: 'Stage it', tone: 'warn', text: 'The plan clears the limits, but confidence is not high enough for a full rollout. Start with a limited billing cohort, then decide on the rest.' },
+  pilot: { label: 'Pilot first', tone: 'warn', text: 'The plan clears the limits, but two or more confidence tests fail. Test it on a small cohort or one region before any wider rollout.' },
   hold: { label: 'Hold', tone: 'bad', text: 'No plan clears every limit. Keep the current price and redesign the plan or retention package.' },
 };
 
@@ -21,7 +22,7 @@ export function setDecisionData(json) {
   data = json;
   if (!data) return;
   defaults = limitsFromConfig(data.config); limits = { ...defaults }; options = optionsFromConfig(data.config);
-  input = { plans: data.plans, baseValue: data.baseValue, factors: data.factors, backtest: data.backtest };
+  input = { plans: data.plans, baseValue: data.baseValue, factors: data.factors, backtest: data.backtest, stress: data.stress };
 }
 
 export function showDecision(packId) {
@@ -169,7 +170,9 @@ function renderStress(r) {
   const id = r.pickId || r.runnerUpId;
   const rows = data.stress.map((s) => { const p = s.plans.find((x) => x.id === id), score = scorePlan({ id, value: p.value, harm: p.harm }, s.baseValue, limits); return { name: s.name, pass: score.passShare, gain: score.p50, ok: score.passShare >= limits.minPassShare }; });
   const ok = rows.filter((x) => x.ok).length;
+  const broken = (r.stress?.worlds || []).filter((w) => w.breaks);
   $('#d-stress').innerHTML = `<h3>Stress tests: ${ok} of ${rows.length} clear</h3><p class="small muted">${planOf(id).name}, ${data.config.run.stress_futures} futures per world.</p>
+    ${broken.length ? `<p class="small"><b>Breaks in:</b> ${broken.map((w) => `${w.name} (plan B: ${w.fallbackId ? planOf(w.fallbackId).name : 'keep the current price'})`).join('; ')}. This counts against confidence.</p>` : ''}
     <div class="stress-wrap"><table><tr><th>World</th><th class="num">Cleared limits</th><th class="num">Median gain</th></tr>${rows.map((x) => `<tr><td>${x.name}</td><td class="num ${x.ok ? '' : 'stress-miss'}">${pct(x.pass)}</td><td class="num">${signedMoney(x.gain)}</td></tr>`).join('')}</table></div>
     <h4>Evaluation effort</h4><p class="small">${data.run.simulations.toLocaleString()} simulations took ${Math.round(data.run.totalSeconds)} seconds in the latest decision run.</p>`;
 }
@@ -177,17 +180,18 @@ function renderStress(r) {
 function renderBrief(r) {
   const a = ACTION[r.action], p = planOf(r.pickId), s = scoreOf(r, r.pickId), w = watchLine();
   const others = r.rules.filter((x) => x.winnerId !== r.pickId).map((x) => `${x.label}: ${planOf(x.winnerId).name}`);
-  const harmStress = r.sensitivity.find((x) => x.label === 'Harm ×1.5');
+  const harmStress = r.sensitivity.filter((x) => x.label.startsWith('Harm ×')).sort((a, b) => parseFloat(b.label.slice(6)) - parseFloat(a.label.slice(6)))[0];
+  const plan = rolloutPlan(r, data.signal, (id) => planOf(id)?.name || id);
   const acts = samePick(r) ? data.retention.segments.slice(0, 3).map((g) => { const x = bestAction(g); return `${g.name}: ${x ? `${x.label}, ${signedMoney(x.netValueTotal)} net` : 'no action adds value'}`; }) : ['Re-run the decision analysis for this plan.'];
   const li = (x) => `<li>${x}</li>`;
   $('#d-brief').innerHTML = `<div class="brief-head"><h3>One-page decision brief</h3><button class="ghost" id="d-print">Print brief</button></div>
     <h2>${a.label}${p ? `: ${p.name}` : ''}</h2><p><b>Confidence: ${r.grade}.</b> ${a.text}</p>
     ${s ? `<div class="brief-grid"><section><h4>Recommendation</h4><ul>${[`Median net gain over 12 weeks: ${signedMoney(s.p50)}, range ${signedMoney(s.p10)} to ${signedMoney(s.p90)}`, `Extra subscribers lost: ${pts(s.harmMean)} average, ${pts(s.harmP90)} at P90`, `Cleared both limits in ${Math.round(s.passShare * data.baseValue.length).toLocaleString()} of ${data.baseValue.length.toLocaleString()} simulated futures`].map(li).join('')}</ul></section>
-    <section><h4>What must be true</h4><ul>${[`Extra loss stays at or below ${pts(limits.maxHarmPct)} of subscribers`, `Net gain stays above ${limits.minGainPct}% of no-change revenue`, harmStress ? `At 1.5× the simulated loss, this plan clears the limits in ${pct(harmStress.passShare)} of futures` : ''].filter(Boolean).map(li).join('')}</ul></section>
+    <section><h4>What must be true</h4><ul>${[`Extra loss stays at or below ${pts(limits.maxHarmPct)} of subscribers`, `Net gain stays above ${limits.minGainPct}% of no-change revenue`, harmStress ? `At ${harmStress.label.slice(6)}× the simulated loss (the backtest's own month-1 error), this plan clears the limits in ${pct(harmStress.passShare)} of futures` : ''].filter(Boolean).map(li).join('')}</ul></section>
     <section><h4>Alternatives</h4><ul>${(others.length ? others : ['All challenger rules selected this plan']).map(li).join('')}${r.runnerUpId ? li(`Runner-up: ${planOf(r.runnerUpId).name}`) : ''}</ul></section>
     <section><h4>Where it breaks</h4><p>${samePick(r) ? breakLine() : 'Re-run the decision analysis for this plan.'}</p></section>
     <section><h4>What to watch</h4><p>${w.text} ${w.detail}</p></section>
-    <section><h4>If triggered</h4><p>Pause remaining billing cohorts and apply the retention action below. Owner: Head of Retention. This response has not been simulated.</p></section>
+    <section><h4>Rollout plan</h4><ol>${plan.steps.map(li).join('')}</ol><p class="small muted">Owner: Head of Retention. The fallback responses themselves have not been simulated mid-course.</p></section>
     <section><h4>Retention actions</h4><ul>${acts.map(li).join('')}</ul></section>
     <section><h4>Key assumptions</h4><ul>${[`Limits: ${limitText('minGainPct', limits.minGainPct)} gain, ${limitText('maxHarmPct', limits.maxHarmPct)}, ${limitText('minPassShare', limits.minPassShare)} of futures`, 'No new sign-ups are simulated', 'Year-1 figures are extrapolated from week 12', data.backtest ? `${Math.round(data.backtest.coverage * data.backtest.nPoints)} of ${data.backtest.nPoints} held-out backtest points fell inside the stated range` : ''].filter(Boolean).map(li).join('')}</ul></section></div>` : '<p>No plan clears every limit under these settings.</p>'}
     <p class="small muted">These results describe simulated futures. They are not probabilities of real outcomes.</p>`;

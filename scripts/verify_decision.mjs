@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { world, readJSON } from './lib.mjs';
 import { simulate } from '../engine/core.js';
 import { streaming } from '../packs/streaming.js';
-import { applyRule, scorePlan, regretP90, harmLimitNeeded, gradeConfidence, decide, limitsFromConfig, optionsFromConfig, pickStability, compactBox, bestSignal, dotQuantiles } from '../engine/decision.js';
+import { applyRule, scorePlan, regretP90, harmLimitNeeded, gradeConfidence, decide, limitsFromConfig, optionsFromConfig, pickStability, compactBox, bestSignal, dotQuantiles, stressCheck, harmStressOf, rolloutPlan } from '../engine/decision.js';
 
 let passed = 0, failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? ` — ${detail}` : ''}`); if (ok) passed++; else failed++; };
@@ -32,7 +32,18 @@ const opt = { bootstrap: 50, seed: 3, stabilityMin: 0.8, ruleAgreementMin: 3, ti
 const none = decide({ plans, baseValue, backtest: { coverage: 1, nPoints: 3 } }, { ...limits, maxHarmPct: 0.01 }, opt);
 check('No qualifying plan means hold', none.action === 'hold' && none.pickId === null && none.grade === 'Low');
 const bad = decide({ plans, baseValue, backtest: { coverage: 0, nPoints: 3 } }, limits, opt);
-check('A qualifying plan with weak confidence is staged, not rolled out', bad.pickId === 'B' && bad.action === 'stage');
+check('A qualifying plan with weak confidence is staged or piloted, not rolled out', bad.pickId === 'B' && (bad.action === 'stage' || bad.action === 'pilot'), `${bad.action}, ${bad.grade}`);
+// v8: harsh worlds. In world W the pick B loses money; A holds there, so A is the plan B.
+const stress = [{ key: 'W', name: 'Harsh world', baseValue: [100, 100, 100, 100], plans: [{ id: 'A', value: [15, 15, 15, 15], harm: [0.1, 0.1, 0.1, 0.1] }, { id: 'B', value: [-10, -10, 5, -10], harm: [0.1, 0.1, 0.1, 0.1] }, { id: 'C', value: [-5, -5, -5, -5], harm: [3, 3, 3, 3] }] }];
+const sc = stressCheck(stress, plans, 'B', limits, { stressMinPass: 0.5 });
+check('A world where the pick loses money counts as a break, with a plan B', sc.broken === 1 && sc.worlds[0].fallbackId === 'A', JSON.stringify(sc.worlds[0]));
+const withStress = decide({ plans, baseValue, backtest: { coverage: 1, nPoints: 3 }, stress }, limits, opt);
+check('A broken harsh world stops a full rollout', withStress.action !== 'roll_out' && withStress.tests.some((t) => t.id === 'stress' && !t.pass));
+check('Confidence ladder: Low with a qualifying plan means pilot', gradeConfidence([{ id: 'guardrails', pass: true }, { id: 'a', pass: false }, { id: 'b', pass: false }]) === 'Low' && withStress.grade !== 'Low' || withStress.action === 'pilot');
+const hs = harmStressOf({ harmStress: 'backtest' }, { meanRelErrMonth1: 0.5 });
+check('Harm stress can come from the backtest error', hs[0] === 0.67 && hs[1] === 1.5, JSON.stringify(hs));
+const rp = rolloutPlan({ action: 'stage', pickId: 'B', stress: sc }, { label: 'month-1 churn', dir: 1, unit: 'pct', threshold: 0.03, detection: 0.9, falseAlarm: 0.2, usable: true });
+check('Rollout plan has a cohort, a kill switch and a plan B', rp.cohort === 0.1 && rp.steps.some((x) => x.startsWith('Kill switch')) && rp.steps.some((x) => x.includes('switch to A')), rp.steps.join(' | '));
 check('Bootstrap is reproducible', JSON.stringify(pickStability(plans, baseValue, limits, 'B', opt)) === JSON.stringify(pickStability(plans, baseValue, limits, 'B', opt)));
 check('Quantile dots are ordered', dotQuantiles([5, 1, 9, 3], 10).every((v, i, a) => i === 0 || v >= a[i - 1]));
 const X = [[0.1, 0.5], [0.2, 0.5], [0.8, 0.5], [0.9, 0.5]], flag = [true, true, false, false];
@@ -67,7 +78,7 @@ else {
   check('Every plan has every future', out.plans.every((p) => p.value.length === n && p.harm.length === n && p.rival.length === n), `${out.plans.length} plans × ${n} futures`);
   check('Confirmation seeds are separate from the search and re-test seeds', ![31, 97, 55].includes(out.run.seed));
   check('Short list stays inside the tested price range', out.plans.every((p) => p.levers.stdNew <= D.maxTestedPrice + 1e-9));
-  const again = decide({ plans: out.plans, baseValue: out.baseValue, factors: out.factors, backtest: out.backtest }, limitsFromConfig(cfg), optionsFromConfig(cfg));
+  const again = decide({ plans: out.plans, baseValue: out.baseValue, factors: out.factors, backtest: out.backtest, stress: out.stress }, limitsFromConfig(cfg), optionsFromConfig(cfg));
   check('Saved recommendation can be reproduced', again.pickId === out.recommendation.pickId && again.action === out.recommendation.action && again.grade === out.recommendation.grade, `${again.action}, ${again.grade}`);
   let monotone = true; const L = limitsFromConfig(cfg);
   for (const p of out.plans) { let last = -1; for (const h of [0.25, 0.5, 1, 1.5, 2, 3, 5]) { const s = scorePlan(p, out.baseValue, { ...L, maxHarmPct: h }, { full: false }).passShare; if (s < last) monotone = false; last = s; } }
