@@ -8,7 +8,7 @@ import { simulate } from '../engine/core.js';
 import { lhs, mapSample } from '../engine/futures.js';
 import { prim } from '../engine/decide.js';
 import { makeRng, mix, clamp } from '../engine/rng.js';
-import { decide, limitsFromConfig, optionsFromConfig, compactBox, factorStability, bestSignal, quantileOf } from '../engine/decision.js';
+import { decide, limitsFromConfig, optionsFromConfig, compactBox, factorStability, bestSignal, quantileOf, rolloutPlan } from '../engine/decision.js';
 import { streaming } from '../packs/streaming.js';
 
 const pack = streaming, D = pack.decision;
@@ -170,12 +170,6 @@ async function main() {
   const factors = { sampled: U.length, dims, X: fullX.map((x) => x.map((v) => round(v, 3))) };
   const cells = X.map((x) => D.scenarioCell(mapSample(U, x)));
   const backtest = crossval ? { coverage: crossval.summary.coverage, nPoints: crossval.summary.nPoints, meanRelErrMonth1: crossval.summary.meanRelErrM1, meanAbsErrMonth1Pts: crossval.summary.meanAbsErrM1 * 100 } : null;
-  const limits = limitsFromConfig(config), opt = optionsFromConfig(config);
-  const input = { plans: output, baseValue, factors, backtest };
-  const recommendation = decide(input, limits, opt);
-  const pickPlan = output.find((p) => p.id === recommendation.pickId) || output.find((p) => p.id === recommendation.runnerUpId);
-  console.log(`  rule result: ${recommendation.action}, ${pickPlan.name}, confidence ${recommendation.grade}`);
-
   const SX = toPlain(lhs(R.stress_futures, U.length, makeRng(mix(R.stress_seed, 404))));
   const scenarios = D.stressScenarios(pack.defaultParams);
   const stressRaw = await runPool(scenarios.flatMap((scenario) => chunks(R.stress_futures, 4).map(([start, end]) => ({ kind: 'stress', data: { scenario, start, end, plans, baseline, X: SX } }))), progress('stress tests'));
@@ -183,6 +177,13 @@ async function main() {
     const rows = stressRaw.filter((r) => r.key === sc.key).flatMap((r) => r.rows).sort((a, b) => a.f - b.f);
     return { key: sc.key, name: sc.name, baseValue: rows.map((r) => round(r.baseValue)), plans: plans.map((p, k) => ({ id: p.id, value: rows.map((r) => round(r.plans[k].value)), harm: rows.map((r) => round(r.plans[k].harm, 4)) })) };
   });
+  const limits = limitsFromConfig(config), opt = optionsFromConfig(config);
+  // v8: harsh worlds are part of the decision (a world where the pick breaks lowers confidence and names a plan B)
+  const input = { plans: output, baseValue, factors, backtest, stress };
+  const recommendation = decide(input, limits, opt);
+  const pickPlan = output.find((p) => p.id === recommendation.pickId) || output.find((p) => p.id === recommendation.runnerUpId);
+  console.log(`  rule result: ${recommendation.action}, ${pickPlan.name}, confidence ${recommendation.grade}`);
+
 
   const RX = toPlain(lhs(R.retention_futures, U.length, makeRng(mix(R.retention_seed, 404))));
   const retentionRows = await runPool(Array.from({ length: R.retention_futures }, (_, f) => ({ kind: 'retention', data: { f, levers: pickPlan.levers, baseline, X: RX } })), progress('retention twins'));
@@ -200,6 +201,8 @@ async function main() {
   const signalInfo = D.signals({ summary: { months: [0] }, series: [{ press: 0 }, { cancelRate: 0 }, { buzz: 0 }] });
   const signal = bestSignal(signalInfo.map((s, j) => ({ key: s.key, label: s.label, unit: s.unit, values: conf.map((r) => r.plans[pickIndex].signals[j]) })), bad);
 
+  const rollout = rolloutPlan(recommendation, signal ? { ...signal, usable: signal.j >= B.usable_signal_j } : null, (id) => output.find((p) => p.id === id)?.name || id);
+  console.log('  rollout:', rollout.steps.join(' | '));
   const seconds = (Date.now() - t0) / 1000;
   const simulations = n * (plans.length + 1) + R.stress_futures * scenarios.length * (plans.length + 1) + R.retention_futures * (3 + D.actions.length);
   writeJSON(QUICK ? 'data/results/quick_decision_streaming.json' : 'data/results/decision_streaming.json', {
@@ -210,7 +213,7 @@ async function main() {
     baseValue, plans: output, factors, backtest, recommendation,
     breaks: { target: useFailures ? 'failures' : 'weakest', definition: useFailures ? 'futures where the plan misses a limit' : `the weakest ${Math.round(B.weakest_share * 100)}% of futures by net gain`, failures: failCount, box, lines: boxText(box, dims), factors: box?.restricted.map((r) => ({ label: dims[r.j].label, stability: round(stability[r.j], 3) })) || [] },
     signal: signal ? { ...signal, usable: signal.j >= B.usable_signal_j, plan: pickPlan.id } : null,
-    stress, retention,
+    stress, retention, rollout,
   });
   console.log(`decision run done in ${seconds.toFixed(0)}s: ${simulations.toLocaleString()} simulations`);
 }

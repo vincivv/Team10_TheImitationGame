@@ -82,7 +82,11 @@ const SEEDS = Array.from({ length: 12 }, (_, i) => 101 + i);
   check('Streamly', 'An ad-plan offer in the cancel flow never loses members', mean(dg) <= mean(none), `subscribers lost: ${Math.round(mean(none) / 1e3)}K without vs ${Math.round(mean(dg) / 1e3)}K with the offer`);
   const v1 = SEEDS.map((s) => runS({ stdNew: 15.99 }, s, { virality: 0.5 }).summary.subsLost);
   const v2 = SEEDS.map((s) => runS({ stdNew: 15.99 }, s, { virality: 2 }).summary.subsLost);
-  check('Streamly', 'A more viral backlash costs more members', mean(v2) >= mean(v1), `${Math.round(mean(v1) / 1e3)}K (calm) vs ${Math.round(mean(v2) / 1e3)}K (viral)`);
+  const n1 = SEEDS.map((s) => runS({ stdNew: 12.99, premPolicy: 'hold' }, s, { virality: 0.5 }).summary.subsLost);
+  const n2 = SEEDS.map((s) => runS({ stdNew: 12.99, premPolicy: 'hold' }, s, { virality: 2 }).summary.subsLost);
+  const x1 = mean(v1) - mean(n1), x2 = mean(v2) - mean(n2), lift = x2 / x1 - 1;
+  // v8: a backlash must matter, by a believable amount: real cases add roughly 15–40% to the loss from the price alone
+  check('Streamly', 'A viral backlash adds a believable amount to the loss (10–60% more extra members lost than a calm one)', lift >= 0.1 && lift <= 0.6, `extra members lost: ${Math.round(x1 / 1e3)}K (calm) vs ${Math.round(x2 / 1e3)}K (viral), +${Math.round(lift * 100)}% (v7: +0.3%)`);
 }
 {
   // v5 shared laws: response grows faster than the hike, and a standing price rise keeps costing members

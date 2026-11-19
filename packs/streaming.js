@@ -2,7 +2,7 @@
 // the mind primitives, clock, network, futures, search and PRIM live in /engine.
 import { makeRng, mix, clamp, sigmoid, strId } from '../engine/rng.js';
 import { rake, ageBucket } from '../engine/population.js';
-import { chooseU, addMemory, decayMemory, attention, feltLoss, refStepAsym, actProb, LAWS, MEMORY, pUnfair, appraiseAnger, copingMult, dominant } from '../engine/mind.js';
+import { chooseU, addMemory, decayMemory, attention, feltLoss, refStepAsym, actProb, LAWS, MEMORY, pUnfair, appraiseAnger, copingMult, dominant, heatOf, backlashMult, repStep, attentionCarry } from '../engine/mind.js';
 import { ar1, regime, hawkes, ratchet, display } from '../engine/environment.js';
 
 const WEEKS_PER_MONTH = 4; // a "month" is 4 weekly steps
@@ -35,9 +35,11 @@ export const STREAMLY_MARKET = {
 //  rival price = average ad-free price of Disney+, Hulu, Max, Peacock and Paramount+ at the time;
 //  industry    = average $ those five raised in the previous 12 months (a hike that matches the market feels fairer);
 //  past        = Netflix's previous hike, replayed so people start with what it left behind.
+//  month       = calendar month of the hike. Antenna's figures are raw month-on-month changes, so a January
+//                hike also carries normal post-holiday cancellations; the fit learns that as janBump (v8).
 export const NETFLIX_MARKETS = {
   jan2022: {
-    name: 'Netflix US, Jan 2022', baselineMonthly: 0.023,
+    name: 'Netflix US, Jan 2022', baselineMonthly: 0.023, month: 1,
     tiers: [
       { key: 'basic', label: 'Basic', old: 8.99, new: 9.99, ads: 0, q: 0.8, open: 1 },
       { key: 'std', label: 'Standard', old: 13.99, new: 15.49, ads: 0, q: 1.0, open: 1 },
@@ -50,7 +52,7 @@ export const NETFLIX_MARKETS = {
     history: { env: { industry: 0.4 }, past: [{ scenario: { market: 'oct2020' }, gapWeeks: 65 }] },
   },
   oct2023: {
-    name: 'Netflix US, Oct 2023', baselineMonthly: 0.016,
+    name: 'Netflix US, Oct 2023', baselineMonthly: 0.016, month: 10,
     tiers: [
       { key: 'ads', label: 'Standard with ads', old: 6.99, new: 6.99, ads: 1, q: 0.75, open: 1 },
       { key: 'basic', label: 'Basic (closed)', old: 9.99, new: 11.99, ads: 0, q: 0.8, open: 0 },
@@ -64,7 +66,7 @@ export const NETFLIX_MARKETS = {
     history: { env: { industry: 3.2 }, past: [{ scenario: { market: 'jan2022' }, gapWeeks: 91 }] },
   },
   jan2025: {
-    name: 'Netflix US, Jan 2025 (blind test)', baselineMonthly: 0.018,
+    name: 'Netflix US, Jan 2025 (blind test)', baselineMonthly: 0.018, month: 1,
     tiers: [
       { key: 'ads', label: 'Standard with ads', old: 6.99, new: 7.99, ads: 1, q: 0.75, open: 1 },
       { key: 'std', label: 'Standard', old: 15.49, new: 17.99, ads: 0, q: 1.0, open: 1 },
@@ -231,14 +233,15 @@ export const streaming = {
     hawkes({
       key: 'buzz', label: 'Social-media buzz about Streamly', fmt: (v) => v.toFixed(2), tag: 'guessed',
       basis: 'Self-exciting (Hawkes) process, the standard model of viral attention (Crane & Sornette 2008): cancellation spikes and press feed it, and rare viral sparks set it off.',
-      decay: 0.55, lo: 0, hi: 1.5,
+      decay: (ctx) => attentionCarry(ctx.params.virality, ctx.laws), lo: 0, hi: 1.5,
       excite: (ctx) => {
         const last = ctx.series[ctx.series.length - 1];
         const over = last ? Math.max(0, last.cancelRate / ctx.env.baseWeekly - 1.3) : 0;
-        return ctx.params.virality * 0.12 * Math.min(3, over) + 0.5 * (ctx.env.pressShock || 0) * (1 - 0.5 * ctx.env.newsLoad);
+        return ctx.params.virality * 0.12 * Math.min(3, over) + 0.5 * Math.sqrt(ctx.params.virality) * (ctx.env.pressShock || 0) * (1 - 0.5 * ctx.env.newsLoad);
       },
       spark: { p: (ctx) => (ctx.hike ? 0.06 : 0.015) * ctx.params.virality, size: 0.3, text: (ctx) => (ctx.hike ? 'A #CancelStreamly video goes viral' : 'A Streamly meme makes the rounds') },
     }),
+    display({ key: 'rep', label: 'Reputation damage (0 none, 1 severe)', fmt: (v) => v.toFixed(2), tag: 'guessed', basis: 'Slow stock fed by online heat and press, fading with a ~10-week half-life (LAWS.repKeep). Makes everyone a little more price sensitive while it lasts (v8).' }),
     ratchet({
       key: 'industry', label: 'Other streamers’ price rises since week 0 ($)', fmt: (v) => `$${v.toFixed(2)}`, tag: 'guessed',
       basis: 'Streaming prices drift up and rivals hike every few months. A hike that matches the market feels fairer (Kahneman, Knetsch & Thaler 1986), so anger shrinks as the industry rises.',
@@ -455,6 +458,7 @@ export const streaming = {
     shock *= 1 - 0.6 * (env.newsLoad ?? 0.3);             // ...unless bigger stories crowd it out
     env.pressShock = shock;
     env.press = clamp(0.55 * env.press + shock, 0, 1);
+    env.rep = repStep(env.rep ?? 0, Math.min(1, 0.5 * env.press + 0.5 * heatOf(env.buzz ?? 0, ctx.laws)), ctx.laws);
     if (shock > 0.12) ctx.events.push({ t, type: 'press', text: headline(ctx) });
   },
 
@@ -474,6 +478,8 @@ export const streaming = {
     const rFit = 1 + ((env.slateR ?? SLATE_MEAN) - SLATE_MEAN);     // Rivio's catalog
     const crowd = 1 - 0.5 * (env.newsLoad ?? 0.3);                  // outside news
     const buzz = env.buzz ?? 0;
+    const heat = heatOf(buzz, ctx.laws);                             // online backlash, 0..1
+    const repMult = 1 + ctx.laws.repSens * (env.rep ?? 0);           // damaged reputation: more price sensitive
     const fairMult = 1 / (1 + 0.35 * (env.industry ?? 0));          // "everyone is raising prices"
     const coping = copingMult(promoOn && r.active ? Math.min(1, 2 * r.discount) : 0, ctx.laws); // a rival deal gives anger somewhere to go
     const cancelHazR = 1 - Math.pow(1 - 0.045, 1 / WEEKS_PER_MONTH);
@@ -498,7 +504,11 @@ export const streaming = {
         // 1) background churn (content gaps, budgets) amplified by neighbours who just left
         const contagion = Math.min(0.5 * Math.max(1, params.contagionK), params.contagionK * ctx.laws.socialPerFriend * ctx.exposure[i] * world.social[i]);
         const h = ctx.h0 * ctx.typeMult[data.type[i]] * (1 + contagion) * hazSlate * econHaz;
-        if (u(i, t, P.BG) < h) { st.why[i] = u(i, t, P.WHY) < contagion / (1 + contagion) ? 1 : 0; cancel(ctx, i, 0, u(i, t, P.BGRIV) < 0.25 * (r.active ? 1 : 0.5)); continue; }
+        // 1a) backlash: people who feel wronged act on it more often while the story is hot online (LAWS.backlashPush)
+        const hB = h * (backlashMult(heat, ctx.hike && hiked && st.aware[i] && st.unfair[i] && !st.calm[i], ctx.laws) - 1);
+        const uBG = u(i, t, P.BG);
+        if (uBG < h) { st.why[i] = u(i, t, P.WHY) < contagion / (1 + contagion) ? 1 : 0; cancel(ctx, i, 0, u(i, t, P.BGRIV) < 0.25 * (r.active ? 1 : 0.5)); continue; }
+        if (uBG < h + hB) { st.why[i] = 3; cancel(ctx, i, 1, u(i, t, P.BGRIV) < 0.25 * (r.active ? 1 : 0.5)); continue; }
         // 1b) press keeps re-igniting anger in people who already feel wronged (and haven't made peace)
         if (hiked && ctx.hike && st.aware[i] && st.unfair[i] && !st.calm[i] && env.press > 0) addMemory(st.aF, st.aS, i, ctx.laws.reignite * env.press * params.kAnger * world.fair[i] * feltLoss(tier.new, tier.old, 1, ctx.laws) * fairMult);
         // 2) attention gate: did anything salient make this household reconsider this week?
@@ -529,7 +539,7 @@ export const streaming = {
           }
           const angerNow = (st.aF[i] + st.aS[i]) * coping;
           // budget stress makes tight households more price-sensitive this week
-          const sc = st.scale[i] / Math.max(0.6, 1 + 0.2 * econ * data.tight[i]);
+          const sc = st.scale[i] / (Math.max(0.6, 1 + 0.2 * econ * data.tight[i]) * repMult);
           const W = st.W[i] * Wmult;
           let K = 0;
           // keep current plan
@@ -711,7 +721,7 @@ function headline(ctx) {
 
 // Earlier Netflix hike used only as history for Jan 2022 (Oct 2020: Standard $12.99→$13.99, Premium $15.99→$17.99).
 NETFLIX_MARKETS.oct2020 = {
-  name: 'Netflix US, Oct 2020 (history only)', baselineMonthly: 0.023,
+  name: 'Netflix US, Oct 2020 (history only)', baselineMonthly: 0.023, month: 10,
   tiers: [
     { key: 'basic', label: 'Basic', old: 8.99, new: 8.99, ads: 0, q: 0.8, open: 1 },
     { key: 'std', label: 'Standard', old: 12.99, new: 13.99, ads: 0, q: 1.0, open: 1 },

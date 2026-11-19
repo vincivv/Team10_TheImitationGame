@@ -34,7 +34,7 @@ export function limitsFromConfig(c) {
 }
 export function optionsFromConfig(c, overrides = {}) {
   const k = c.confidence;
-  return { bootstrap: k.bootstrap, stabilityMin: k.stability_min, ruleAgreementMin: k.rule_agreement_min, tieTolerance: k.tie_tolerance, harmStress: k.harm_stress, backtestMinCoverage: k.backtest_min_coverage, seed: k.seed, ...overrides };
+  return { bootstrap: k.bootstrap, stabilityMin: k.stability_min, ruleAgreementMin: k.rule_agreement_min, tieTolerance: k.tie_tolerance, harmStress: k.harm_stress, backtestMinCoverage: k.backtest_min_coverage, seed: k.seed, stressMinPass: k.stress_min_pass ?? 0.5, ...overrides };
 }
 
 export const passes = (value, harm, baseValue, limits) => value >= (limits.minGainPct / 100) * baseValue && harm <= limits.maxHarmPct;
@@ -76,6 +76,7 @@ export function regretP90(plans) {
   return Object.fromEntries(plans.map((p) => { const r = new Float64Array(n); for (let f = 0; f < n; f++) r[f] = best[f] - p.value[f]; return [p.id, quantileOf(r.sort(), 0.9)]; }));
 }
 
+const meanArr = (a) => (a && a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
 function challengers(plans, scores, pickId, tol) {
   const by = (id) => scores.find((s) => s.id === id);
   const scope = scores.filter((s) => !plans.find((p) => p.id === s.id).extrapolated);
@@ -84,12 +85,22 @@ function challengers(plans, scores, pickId, tol) {
   const avg = top((s) => s.mean), tail = top((s) => s.tail), pass = top((s) => s.passShare + 1e-12 * s.mean);
   const regretBest = scope.reduce((a, b) => (regret[b.id] < regret[a.id] ? b : a));
   const pick = pickId ? by(pickId) : null, unit = Math.abs(avg.mean) || 1;
-  return [
+  const rules = [
     { id: 'average', label: 'Highest average gain', winnerId: avg.id, value: avg.mean, supports: !!pick && avg.mean - pick.mean <= tol * unit },
     { id: 'tail', label: 'Best worst 10% of futures', winnerId: tail.id, value: tail.tail, supports: !!pick && tail.tail - pick.tail <= tol * unit },
     { id: 'regret', label: 'Lowest regret (90th percentile)', winnerId: regretBest.id, value: regret[regretBest.id], supports: !!pick && regret[pickId] - regret[regretBest.id] <= tol * unit },
     { id: 'pass', label: 'Highest pass rate', winnerId: pass.id, value: pass.passShare, supports: !!pick && pass.passShare - pick.passShare <= 0.01 },
-  ].map((r) => ({ ...r, pickValue: !pick ? null : r.id === 'average' ? pick.mean : r.id === 'tail' ? pick.tail : r.id === 'regret' ? regret[pickId] : pick.passShare }));
+  ];
+  // v8: a longer view. The limits judge the first 12 weeks; this rule asks which plan earns most over a full
+  // year, counting members lost for good (plans carry `extended`, the year-one gain over the no-change twin).
+  const scopePlans = plans.filter((p) => !p.extrapolated && p.extended);
+  if (scopePlans.length) {
+    const yearOf = Object.fromEntries(scopePlans.map((p) => [p.id, meanArr(p.extended)]));
+    const yearBest = scopePlans.reduce((a, b) => (yearOf[b.id] > yearOf[a.id] ? b : a));
+    const yu = Math.abs(yearOf[yearBest.id]) || 1;
+    rules.push({ id: 'year', label: 'Highest gain over a full year', winnerId: yearBest.id, value: yearOf[yearBest.id], supports: !!pick && yearOf[pickId] != null && yearOf[yearBest.id] - yearOf[pickId] <= tol * yu, pickValue: pick ? yearOf[pickId] ?? null : null });
+  }
+  return rules.map((r) => ({ ...r, pickValue: r.pickValue !== undefined ? r.pickValue : !pick ? null : r.id === 'average' ? pick.mean : r.id === 'tail' ? pick.tail : r.id === 'regret' ? regret[pickId] : pick.passShare }));
 }
 
 function headToHead(plans, a, b) {
@@ -111,6 +122,15 @@ export function pickStability(plans, baseValue, limits, pickId, { bootstrap = 50
   return { share: pickId ? (counts[pickId] || 0) / bootstrap : (counts.hold || 0) / bootstrap, counts, resamples: bootstrap };
 }
 
+/** Harm multipliers to test: fixed in the config, or 'backtest' = the model's own month-1 error (1/(1+e) and 1+e). */
+export function harmStressOf(opt, backtest) {
+  if (opt.harmStress === 'backtest') {
+    const e = backtest && Number.isFinite(backtest.meanRelErrMonth1) ? backtest.meanRelErrMonth1 : 0.5;
+    return [Math.round(100 / (1 + e)) / 100, Math.round(100 * (1 + e)) / 100];
+  }
+  return opt.harmStress || [];
+}
+
 function sensitivity(input, limits, pickId, opt) {
   const { plans, baseValue, factors } = input, out = [];
   const holds = (r) => {
@@ -119,7 +139,7 @@ function sensitivity(input, limits, pickId, opt) {
     const pick = r.scores.find((s) => s.id === pickId), chosen = r.scores.find((s) => s.id === r.pickId);
     return !!(pick?.eligible && chosen && chosen.mean - pick.mean <= opt.tieTolerance * Math.abs(chosen.mean));
   };
-  for (const m of opt.harmStress || []) {
+  for (const m of harmStressOf(opt, input.backtest)) {
     const r = applyRule(plans, baseValue, limits, { harmMult: m, full: false });
     out.push({ label: `Harm ×${m}`, pickId: r.pickId, holds: holds(r), passShare: r.scores.find((s) => s.id === pickId)?.passShare ?? null });
   }
@@ -134,6 +154,30 @@ function sensitivity(input, limits, pickId, opt) {
     }
   }
   return out;
+}
+
+/**
+ * v8: harsh worlds count. Each stress world re-runs the short list under a deliberately bad assumption.
+ * The pick "breaks" in a world if its average gain turns negative or it clears the limits in fewer than
+ * stressMinPass of that world's futures. For every broken world the fallback is the best plan that does
+ * hold there (or keeping the current price).
+ */
+export function stressCheck(stress, plans, pickId, limits, opt = {}) {
+  if (!stress || !stress.length || !pickId) return null;
+  const minPass = opt.stressMinPass ?? 0.5;
+  const worlds = stress.map((w) => {
+    const plansIn = w.plans.map((p) => ({ ...p, extrapolated: plans.find((q) => q.id === p.id)?.extrapolated }));
+    const sc = (id) => { const p = plansIn.find((x) => x.id === id); return p ? scorePlan(p, w.baseValue, limits, { full: false }) : null; };
+    const s = sc(pickId);
+    const breaks = !s || s.mean < 0 || s.passShare < minPass;
+    let fallbackId = null;
+    if (breaks) {
+      const ok = plansIn.filter((p) => !p.extrapolated).map((p) => sc(p.id)).filter((x) => x && x.mean >= 0 && x.passShare >= minPass).sort((a, b) => b.mean - a.mean);
+      fallbackId = ok[0]?.id ?? null;
+    }
+    return { key: w.key, name: w.name, mean: s?.mean ?? null, passShare: s?.passShare ?? null, breaks, fallbackId };
+  });
+  return { worlds, broken: worlds.filter((w) => w.breaks).length, total: worlds.length, minPass };
 }
 
 /** The smallest harm limit at which a plan would clear the other limits. */
@@ -165,6 +209,7 @@ export function decide(input, limits, opt) {
   const sens = sensitivity(input, limits, pickId, opt);
   const held = sens.filter((s) => s.holds).length;
   const hasBacktest = backtest && Number.isFinite(backtest.coverage);
+  const stressRes = stressCheck(input.stress, plans, pickId, limits, opt);
   const tests = [
     { id: 'guardrails', label: 'Clears the limits', pass: !!pick, detail: pick ? `${(pick.passShare * 100).toFixed(1)}% of simulated futures` : 'No plan clears every limit' },
     { id: 'stability', label: 'Same pick when futures are resampled', pass: !!pick && stability.share >= opt.stabilityMin, detail: `${(stability.share * 100).toFixed(0)}% of ${stability.resamples} resamples` },
@@ -172,10 +217,12 @@ export function decide(input, limits, opt) {
     { id: 'sensitivity', label: 'Survives harm error and narrower ranges', pass: !!pick && held === sens.length, detail: `${held} of ${sens.length} checks` },
     { id: 'backtest', label: 'Held-out backtest is calibrated', pass: !!hasBacktest && backtest.coverage >= opt.backtestMinCoverage, detail: hasBacktest ? `${Math.round(backtest.coverage * backtest.nPoints)} of ${backtest.nPoints} real points inside the stated range` : 'No backtest available' },
   ];
+  if (stressRes) tests.push({ id: 'stress', label: 'Holds up in harsh worlds', pass: stressRes.broken === 0, detail: stressRes.broken ? `breaks in ${stressRes.broken} of ${stressRes.total}: ${stressRes.worlds.filter((w) => w.breaks).map((w) => w.name).join('; ')}` : `${stressRes.total} of ${stressRes.total} worlds hold` });
   const grade = pick ? gradeConfidence(tests) : 'Low';
-  const action = !pick ? 'hold' : grade === 'High' ? 'roll_out' : 'stage';
+  // v8 ladder: High → roll out; Medium → stage (one billing cohort first); Low → pilot (small test first); none → hold
+  const action = !pick ? 'hold' : grade === 'High' ? 'roll_out' : grade === 'Medium' ? 'stage' : 'pilot';
   return {
-    limits, pickId, runnerUpId, eligibleIds, scores, rules, agreement, headToHead: headToHead(plans, pickId, runnerUpId), stability, sensitivity: sens, tests, grade, action,
+    limits, pickId, runnerUpId, eligibleIds, scores, rules, agreement, headToHead: headToHead(plans, pickId, runnerUpId), stability, sensitivity: sens, tests, grade, action, stress: stressRes,
     harmLimitNeeded: Object.fromEntries(plans.map((p) => [p.id, harmLimitNeeded(p, baseValue, limits)])),
   };
 }
@@ -242,4 +289,22 @@ export function bestSignal(candidates, bad) {
     }
   }
   return best;
+}
+
+/**
+ * v8: turn the verdict into steps someone can run. Uses the early-warning signal as a kill switch and the
+ * stress fallbacks as the plan B. Shares of futures are simulation results, not real-world odds.
+ */
+export function rolloutPlan(rec, signal, planName = (id) => id) {
+  const cohort = { roll_out: 1, stage: 0.1, pilot: 0.02, hold: 0 }[rec.action] ?? 0;
+  const steps = [];
+  if (rec.action === 'hold') steps.push('Keep the current price. No plan clears every limit; redesign the plan or the retention package and re-run.');
+  else {
+    steps.push(cohort >= 1 ? `Launch ${planName(rec.pickId)} to everyone.` : `Launch ${planName(rec.pickId)} to ${Math.round(cohort * 100)}% of members first (one billing cohort${rec.action === 'pilot' ? ' or one region' : ''}).`);
+    if (signal && signal.usable) steps.push(`Kill switch: if ${signal.label} ${signal.dir > 0 ? 'rises above' : 'falls below'} ${signal.unit === 'pct' ? (signal.threshold * 100).toFixed(2) + '%' : signal.threshold.toFixed(2)}, stop the rollout (in the simulations this flags ${Math.round(signal.detection * 100)}% of bad futures, with ${Math.round(signal.falseAlarm * 100)}% false alarms).`);
+    else steps.push('No early signal is reliable enough for an automatic kill switch; review the first full month of churn before expanding.');
+    if (cohort < 1) steps.push('Expand to everyone only if the kill switch has not fired by the end of month 1.');
+    for (const w of rec.stress?.worlds?.filter((x) => x.breaks) || []) steps.push(`If it looks like "${w.name}": switch to ${w.fallbackId ? planName(w.fallbackId) : 'keeping the current price'}.`);
+  }
+  return { cohort, steps };
 }
