@@ -527,6 +527,7 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
   const quickWord = verdictWord(result, co);
   const rec = co.id === 'streamly' ? decision?.recommendation : null;
   const recPlan = rec && decision.plans.find((x) => x.id === rec.pickId), recS = rec && rec.scores.find((x) => x.id === rec.pickId);
+  const story = rec ? decision.narrative : null; // the decision run's plain-language account (engine/decision.js)
   const word = rec ? (ACTION_WORD[rec.action] || String(rec.action).toUpperCase()) : quickWord;
   const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, base = co.id === 'gym' ? 2e6 : 1e7;
   const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -549,8 +550,10 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
         <div className="rp-col">
           <section className="rp">
             <div className="rp-h"><span>Recommendation</span></div>
-            <div className="rp-b memo-rec"><b>{word}.</b> {why}</div>
+            <div className="rp-b memo-rec"><b>{word}.</b> {story ? story.summary : why}</div>
           </section>
+          <MemoList title="What we should do" items={story?.do} tone="do" ordered />
+          <MemoList title="What we should not do" items={story?.dont} tone="dont" />
           <section className="rp">
             <div className="rp-h"><span>Key figures</span><span>vs doing nothing</span></div>
             <table className="rp-t">
@@ -582,6 +585,9 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
             <div className="rp-b"><Swarm values={rec ? recPlan?.value : result.gains} fmt={(v) => $M(v, 1)} height={300} /></div>
             <div className="rp-f">Gain vs doing nothing, {rec ? '12-week revenue' : 'year-1 revenue'}. Dots right of the dashed line make money.</div>
           </section>
+          <MemoList title="What we simulated" items={story?.simulated} />
+          <MemoList title="What it found" items={story?.results} />
+          <MemoList title="Main risks" items={story?.risks} foot={story?.caveat} />
           <section className="rp">
             <div className="rp-h"><span>Further reading</span></div>
             <div className="rp-b"><a className="vd2-link" href="/app/index.html" target="_blank" rel="noopener">Engine view: rival moves, segments, assumptions ↗</a></div>
@@ -589,6 +595,19 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/* A memo section holding one list from the decision narrative. */
+function MemoList({ title, items, tone = '', ordered = false, foot = null }) {
+  if (!items?.length) return null;
+  const List = ordered ? 'ol' : 'ul';
+  return (
+    <section className={`rp ${tone ? 'rp-' + tone : ''}`}>
+      <div className="rp-h"><span>{title}</span></div>
+      <List className="rp-list">{items.map((x, i) => <li key={i}>{x}</li>)}</List>
+      {foot && <div className="rp-f">{foot}</div>}
+    </section>
   );
 }
 

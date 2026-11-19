@@ -80,6 +80,11 @@ else {
   check('Short list stays inside the tested price range', out.plans.every((p) => p.levers.stdNew <= D.maxTestedPrice + 1e-9));
   const again = decide({ plans: out.plans, baseValue: out.baseValue, factors: out.factors, backtest: out.backtest, stress: out.stress }, limitsFromConfig(cfg), optionsFromConfig(cfg));
   check('Saved recommendation can be reproduced', again.pickId === out.recommendation.pickId && again.action === out.recommendation.action && again.grade === out.recommendation.grade, `${again.action}, ${again.grade}`);
+  const story = out.narrative;
+  check('Saved narrative explains the run, the risks and what to do and not do', !!story && story.simulated.length >= 2 && story.results.length >= 3 && story.do.length >= 3 && story.dont.length >= 3 && /simulated futures/.test(story.caveat), story ? story.headline : 'missing');
+  const pickName = out.plans.find((p) => p.id === out.recommendation.pickId)?.name;
+  check('Narrative names the saved pick and its confidence', !!story && (!pickName || story.headline.includes(pickName)) && story.headline.includes(out.recommendation.grade));
+  check('Narrative never mentions a kill switch that does not exist', !story || out.signal?.usable || ![...story.do, ...out.rollout.steps].some((x) => /kill switch has not fired/.test(x)));
   let monotone = true; const L = limitsFromConfig(cfg);
   for (const p of out.plans) { let last = -1; for (const h of [0.25, 0.5, 1, 1.5, 2, 3, 5]) { const s = scorePlan(p, out.baseValue, { ...L, maxHarmPct: h }, { full: false }).passShare; if (s < last) monotone = false; last = s; } }
   check('A looser harm limit never lowers a pass rate', monotone);
