@@ -1,4 +1,4 @@
-// The Imitation Game: Vite front end for the Ripple engine (web/, served at /).
+// The Imitation Game: Vite front end (web/, served at /) on top of the engine in engine/ and packs/.
 // The engine (engine/, packs/) and data (data/) are used as-is. The old cockpit stays in app/
 // and is still served at /app/ (plain HTML + native ES modules, unbundled).
 // Enter's dev/prod plugins keep the Converge Enter preview working.
@@ -33,7 +33,7 @@ export default defineConfig({
     {
       // app/index.html links app/style.css with <link rel="stylesheet">, but Vite's dev server
       // hands a bare .css URL back as a JS module. ?direct makes it return the stylesheet itself.
-      name: 'ripple-direct-css-links',
+      name: 'direct-css-links',
       apply: 'serve',
       transformIndexHtml: {
         order: 'post',

@@ -147,7 +147,7 @@ function renderBreaks(r) {
   $('#d-breaks').innerHTML = `<h3>Where it breaks and what to watch</h3>${samePick(r) ? `<div class="callout">${breakLine()}</div>
     <p class="small muted">${b.failures} of ${data.baseValue.length.toLocaleString()} futures missed the saved limits.${b.factors.length ? ` Factor repeatability: ${b.factors.map((f) => `${f.label} ${pct(f.stability)}`).join(', ')}.` : ''} These are patterns, not proven causes.</p><h4>Early signal</h4><div class="callout">${w.text}<br><span class="small muted">${w.detail}</span></div>`
     : `<div class="callout">Your limits changed the pick. Run <code>npm run decide</code> with these limits saved to analyze where this plan breaks.</div>`}
-    <p class="small muted">If a signal is reached, the pre-agreed response should be to pause remaining billing cohorts and use the retention action below. Ripple has not simulated that mid-run response.</p>`;
+    <p class="small muted">If a signal is reached, the pre-agreed response should be to pause remaining billing cohorts and use the retention action below. The engine has not simulated that mid-run response.</p>`;
 }
 
 function bestAction(s) { const a = s.actions[0]; return a && a.netValuePerHousehold > 0 ? a : null; }

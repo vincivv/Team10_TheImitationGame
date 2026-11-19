@@ -1,4 +1,4 @@
-# Ripple: architecture evaluation (written before any code)
+# The Imitation Game: architecture evaluation (written before any code)
 
 **Goal:** one simulation engine that runs any "what happens if we decide X" question as paths over time. It ships with two scenario packs: Streamly's price hike (the brief) and a candidate running for a seat (to prove it generalizes).
 

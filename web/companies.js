@@ -1,5 +1,5 @@
 // The companies you can imitate. All fictional. Streamly is the fitted case; the gym reuses the same
-// behaviour laws with its own prices; the soda case is Ripple's blind test on four real city soda taxes.
+// behaviour laws with its own prices; the soda case is the engine's blind test on four real city soda taxes.
 export const COMPANIES = [
   {
     id: 'streamly', kind: 'sim', pack: 'streaming', name: 'Streamly', what: 'Video streaming',

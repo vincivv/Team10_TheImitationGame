@@ -1,4 +1,4 @@
-// Runs Ripple's engine off the main thread (same engine as app/worker.js). Adds a gym "company":
+// Runs the engine off the main thread (same engine as app/worker.js). Adds a gym "company":
 // the streaming pack with a gym market swapped in, so prices and names change but the laws don't.
 import { buildWorld } from '../engine/population.js';
 import { simulate } from '../engine/core.js';
