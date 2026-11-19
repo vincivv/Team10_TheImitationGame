@@ -5,6 +5,7 @@ import GeoMap, { STATE_NAME } from './GeoMap.jsx';
 import River, { STATE_COLORS } from './River.jsx';
 import Brain, { REGIONS } from './Brain.jsx';
 import Radial from './Radial.jsx';
+import { DotColumns, DotRows, Swarm } from './Viz.jsx';
 
 // Dashboard: a company's own customers, rebuilt as synthetic twins, then a decision tested on them.
 // Customers → Market → Decision → Crowd → Minds → Verdict, all in the sidebar with keyboard shortcuts.
@@ -181,7 +182,7 @@ export default function Dashboard({ onSignOut }) {
         </div>
       </aside>
 
-      <div className="ds-body paper" onMouseDown={() => setSwitcher(false)}>
+      <div className="ds-body dark" onMouseDown={() => setSwitcher(false)}>
         <div className="ds-top">
           <span className="ds-crumb">{co.name} <i>/</i> <b>{stepLabel}</b></span>
           <span className="ds-top-r">
@@ -221,6 +222,7 @@ function Waiting({ busy }) { return <div className="db-wait"><span className="si
 
 /* ---------------- 1. customers ---------------- */
 const AGE_BANDS = [[18, 24], [25, 34], [35, 44], [45, 54], [55, 64], [65, 120]];
+const AGE_COL = ['#ffe3b0', '#ffd166', '#ffb04a', '#ff8a3d', '#ff6a2a', '#ff4d1f'];
 function CustomersScreen({ co, result, meta }) {
   const [more, setMore] = useState(false);
   const stats = useMemo(() => {
@@ -230,71 +232,45 @@ function CustomersScreen({ co, result, meta }) {
     for (let i = 0; i < n; i++) {
       const a = meta.states.age[i]; const b = AGE_BANDS.findIndex(([lo, hi]) => a >= lo && a <= hi); if (b >= 0) ages[b]++;
       if (meta.states.female[i]) fem++;
-      const s = meta.states.names[meta.states.of[i]]; st[s] = (st[s] || 0) + 1;
+      const s2 = meta.states.names[meta.states.of[i]]; st[s2] = (st[s2] || 0) + 1;
     }
     const plans = [0, 0, 0];
     if (result) { const f = result.frames; for (let i = 0; i < result.rep.nDisp; i++) { const k = f[i]; if (k < 3) plans[k]++; } }
     const pt = plans.reduce((a, b) => a + b, 0) || 1;
-    return { n, ages: ages.map((v) => v / n), fem: fem / n, states: Object.entries(st).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s, v]) => [s, v / n]), plans: plans.map((v) => v / pt), hasPlans: !!result };
+    return { n, ages: ages.map((v) => v / n), fem: fem / n, states: Object.entries(st).sort((a, b) => b[1] - a[1]).slice(0, 7).map(([s2, v]) => [s2, v / n]), plans: plans.map((v) => v / pt), hasPlans: !!result };
   }, [meta, result]);
   const [file, rows] = FILES[co.id];
   return (
     <>
-      <Head title="Your customers" sub={`${co.name}'s ${co.unit}, rebuilt as synthetic twins that match them. Every decision gets tested on the twins first.`} />
+      <Head title="Your customers" />
       <div className="cu-flow">
         <div className="db-card cu-src">
           <span className="cu-file"><Icon name="file" /></span>
-          <div className="cu-src-t">
-            <b>{file}</b>
-            <span className="db-sub">{rows} rows · age, sex, state, plan, tenure</span>
-          </div>
+          <div className="cu-src-t"><b>{file}</b><span className="db-sub">{rows} rows · age, sex, state, plan, tenure</span></div>
           <span className="ds-pill good">Matched</span>
         </div>
         <span className="cu-arrow" aria-hidden="true">→</span>
-        <div className="db-card cu-twins">
-          <span className="dotnum">12,000</span>
-          <span className="db-sub">synthetic twins, each standing for {co.id === 'gym' ? '~170' : '~830'} {co.unit}</span>
-        </div>
+        <div className="db-card cu-twins"><span className="dotnum">12,000</span><span className="db-sub">synthetic twins</span></div>
         <span className="cu-arrow" aria-hidden="true">→</span>
-        <div className="db-card cu-mind">
-          <b>Each twin gets a mind</b>
-          <span className="db-sub">price pain · fairness · anger · habit · friends</span>
-        </div>
+        <div className="db-card cu-mind"><b>Each twin gets a mind</b><span className="db-sub">price pain · fairness · anger · habit · friends</span></div>
       </div>
       {!stats ? <Waiting busy="Building the twins…" /> : (
         <div className="cu-grid">
-          <div className="db-card">
-            <span className="db-label">Age</span>
-            <div className="cu-bars">
-              {stats.ages.map((v, i) => (
-                <div key={i} className="cu-bar"><i style={{ height: `${(v / Math.max(...stats.ages)) * 100}%` }} /><span>{AGE_BANDS[i][0]}{i === AGE_BANDS.length - 1 ? '+' : `–${AGE_BANDS[i][1]}`}</span><em>{pct(v)}</em></div>
-              ))}
-            </div>
+          <div className="db-card"><span className="db-label">Age · one dot ≈ {co.id === 'gym' ? '5,000' : '25,000'} {co.unit}</span>
+            <DotColumns items={stats.ages.map((v, i) => ({ value: v, color: AGE_COL[i], label: `${AGE_BANDS[i][0]}${i === AGE_BANDS.length - 1 ? '+' : `–${AGE_BANDS[i][1]}`}` }))} />
           </div>
-          <div className="db-card">
-            <span className="db-label">Sex</span>
-            <div className="cu-split"><i style={{ width: pct(stats.fem, 1) }} /></div>
-            <div className="cu-split-l"><span><b>{pct(stats.fem)}</b> women</span><span><b>{pct(1 - stats.fem)}</b> men</span></div>
-            <span className="db-label" style={{ marginTop: 22 }}>Plan</span>
-            {stats.hasPlans ? (
-              <div className="cu-plans">{[1, 0, 2].map((k) => (
-                <div key={k}><span>{co.states[k]}</span><div className="cu-pbar"><i style={{ width: pct(stats.plans[k], 1), background: STATE_COLORS[k] }} /></div><b>{pct(stats.plans[k])}</b></div>
-              ))}</div>
-            ) : <span className="db-sub">Counting plans…</span>}
+          <div className="db-card"><span className="db-label">Sex</span>
+            <DotRows items={[{ label: 'Women', value: stats.fem, color: '#ff8a3d' }, { label: 'Men', value: 1 - stats.fem, color: '#ffd166' }]} />
+            <span className="db-label" style={{ marginTop: 18 }}>Plan today</span>
+            {stats.hasPlans ? <DotRows items={[1, 0, 2].map((k) => ({ label: co.states[k], value: stats.plans[k], color: STATE_COLORS[k] }))} /> : <span className="db-sub">Counting plans…</span>}
           </div>
-          <div className="db-card">
-            <span className="db-label">Top states</span>
-            <div className="cu-plans">{stats.states.map(([s, v]) => (
-              <div key={s}><span>{STATE_NAME[s] || s}</span><div className="cu-pbar"><i style={{ width: `${(v / stats.states[0][1]) * 100}%` }} /></div><b>{pct(v, 1)}</b></div>
-            ))}</div>
+          <div className="db-card"><span className="db-label">Where they live</span>
+            <DotRows items={stats.states.map(([s2, v]) => ({ label: STATE_NAME[s2] || s2, value: v, color: '#ff8a3d', text: pct(v, 1) }))} />
           </div>
         </div>
       )}
-      <p className="db-fine">
-        Demo data: this file is simulated from NVIDIA's census-based personas.{' '}
-        <button className="ds-link" onClick={() => setMore((v) => !v)}>{more ? 'Hide' : 'Bring your own data'}</button>
-        {more && ' Upload a table with age, sex, state and plan (or connect a warehouse). The twins are re-weighted to match your exact mix, and the behaviour laws are re-fitted on your own past price changes. Not part of this demo.'}
-      </p>
+      <p className="db-fine">Demo data, simulated from NVIDIA's census-based personas. <button className="ds-link" onClick={() => setMore((v) => !v)}>{more ? 'Hide' : 'Bring your own data'}</button>
+        {more && ' Upload a table with age, sex, state and plan (or connect a warehouse); the twins are re-weighted to your mix and the behaviour laws re-fitted on your own past price changes.'}</p>
     </>
   );
 }
@@ -429,18 +405,28 @@ function DecisionScreen({ co, lv, setLv, run, busy, err, result, next }) {
 }
 
 /* ---------------- 4. crowd ---------------- */
+const WHY_COL = { 'feels unfair': '#ff2e1f', 'price pain': '#ff8a3d', 'rival deal': '#b07cff', 'friends leaving': '#ffd166', 'normal churn': '#5c6669' };
+function whyRows(result, skipNormal = false) {
+  const why = { ...(result?.rep.summary.whyLeft || {}) };
+  if (skipNormal) delete why['normal churn'];
+  const tot = Object.values(why).reduce((a, b) => a + b, 0) || 1;
+  return Object.entries(why).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k[0].toUpperCase() + k.slice(1), value: v / tot, color: WHY_COL[k] || '#ff8a3d' }));
+}
 function CrowdScreen({ co, result, busy }) {
   if (!result) return <><Head title="The crowd reacts" /><Waiting busy={busy} /></>;
   const n = result.rep.nDisp, W = result.rep.series.length, f = result.frames;
   const end = [0, 0, 0, 0, 0]; for (let i = 0; i < n; i++) end[f[W * n + i]]++;
   return (
     <>
-      <Head title="The crowd reacts" sub="Every dot is a person. Watch them move, week by week, from their plan to the exit." />
-      <div className="bare"><River frames={f} nDisp={n} weeks={W} labels={co.states} /></div>
-      <div className="cr-stats">
-        {[1, 2, 0, 3, 4].map((k) => (
-          <div key={k}><i style={{ background: STATE_COLORS[k] }} /><span>{co.states[k]}</span><b className={k >= 3 ? 'orange' : ''}>{pct(end[k] / n)}</b></div>
-        ))}
+      <Head title="The crowd reacts" />
+      <div className="cr-wrap">
+        <div className="bare"><River frames={f} nDisp={n} weeks={W} labels={co.states} height={520} /></div>
+        <div className="cr-side">
+          <div className="db-card"><span className="db-label">Why people left</span><DotRows items={whyRows(result)} /></div>
+          <div className="db-card"><span className="db-label">Where everyone ended up · week {W}</span>
+            <DotRows items={[1, 0, 2, 3, 4].map((k) => ({ label: co.states[k], value: end[k] / n, color: STATE_COLORS[k] }))} />
+          </div>
+        </div>
       </div>
     </>
   );
@@ -456,34 +442,36 @@ function MindsScreen({ co, result, busy }) {
     return () => clearInterval(id);
   }, [series]);
   if (!result) return <><Head title="Inside the crowd's head" /><Waiting busy={busy} /></>;
-  const s = series, why = result.rep.summary.whyLeft || {};
-  const maxA = Math.max(...s.map((r) => r.anger), 1e-9), maxP = Math.max(...s.map((r) => r.press), 1e-9), maxC = Math.max(...s.map((r) => r.cancelRate), 1e-9);
+  const s2 = series, why = result.rep.summary.whyLeft || {};
+  const maxA = Math.max(...s2.map((r) => r.anger), 1e-9), maxP = Math.max(...s2.map((r) => r.press), 1e-9), maxC = Math.max(...s2.map((r) => r.cancelRate), 1e-9);
   const tot = Object.entries(why).filter(([k]) => k !== 'normal churn').reduce((a, [, v]) => a + v, 0) || 1;
   const share = (k) => (why[k] || 0) / tot;
-  const r = s[w - 1], a = r.anger / maxA;
+  const r = s2[w - 1], a = r.anger / maxA;
   const heat = {
-    notice: r.press / maxP,
-    anger: a,
+    notice: r.press / maxP, anger: a,
     fair: a * (0.35 + 0.65 * Math.min(1, share('feels unfair') * 1.6)),
     pain: (r.cancelRate / maxC) * (0.4 + 0.6 * Math.min(1, share('price pain') * 1.6)),
-    habit: r.subs / s[0].subs,
+    habit: r.subs / s2[0].subs,
   };
   return (
     <>
-      <Head title="Inside the crowd's head" sub="Every dot has a mind. Here is the whole crowd's, week by week. Drag the brain to turn it." />
+      <Head title="Inside the crowd's head" />
       <div className="mind">
-        <div className="bare"><Brain heat={heat} /></div>
-        <div className="db-card mind-side">
-          <span className="db-label">Week {w} of {s.length}</span>
-          <input type="range" min="1" max={s.length} value={w} onChange={(e) => setW(+e.target.value)} aria-label="Week" />
-          {REGIONS.map((g) => (
-            <div className="mind-r" key={g.key}>
-              <div className="mind-rh"><b>{g.name}</b><span>{Math.round(Math.min(1, heat[g.key]) * 100)}</span></div>
-              <div className="mind-bar"><i style={{ width: `${Math.min(1, heat[g.key]) * 100}%`, background: g.key === 'habit' ? '#0d1011' : '#ff4d00' }} /></div>
-              <span className="db-sub">{g.line}</span>
-            </div>
-          ))}
-          <span className="db-fine">Brightness comes from the engine: crowd anger, press heat and why people left. Where each region sits on the brain is just a picture.</span>
+        <div className="bare mind-stage"><Brain heat={heat} />
+          <div className="mind-week"><span className="dotnum">W{String(w).padStart(2, '0')}</span><span className="db-label">drag to turn</span></div>
+        </div>
+        <div className="mind-side">
+          <div className="db-card">
+            <span className="db-label">Week {w} of {s2.length}</span>
+            <input type="range" min="1" max={s2.length} value={w} onChange={(e) => setW(+e.target.value)} aria-label="Week" />
+            {REGIONS.map((g) => (
+              <div className="mind-r" key={g.key}>
+                <div className="mind-rh"><b>{g.name}</b><span>{Math.round(Math.min(1, heat[g.key]) * 100)}</span></div>
+                <div className="mind-bar"><i style={{ width: `${Math.min(1, heat[g.key]) * 100}%`, background: g.key === 'habit' ? '#c9cfd0' : 'linear-gradient(90deg,#ff4d1f,#ffd166)' }} /></div>
+              </div>
+            ))}
+          </div>
+          <div className="db-card"><span className="db-label">Why the extra people left</span><DotRows items={whyRows(result, true)} /></div>
         </div>
       </div>
     </>
@@ -491,36 +479,51 @@ function MindsScreen({ co, result, busy }) {
 }
 
 /* ---------------- 6. verdict ---------------- */
+const ACTION_WORD = { roll_out: 'GO', stage: 'STAGE IT', pilot: 'PILOT FIRST', hold: 'HOLD' };
+const ACTION_WHY = {
+  roll_out: 'Clears every limit in nearly every future. Roll it out.',
+  stage: 'Worth doing. Roll it out to part of the base first, then the rest.',
+  pilot: 'Run it on a small group first and watch month-one churn before rolling out.',
+  hold: 'No plan clears the limits. Keep the price and redesign the plan.',
+};
 function VerdictScreen({ co, result, busy, decision }) {
   if (!result) return <><Head title="The verdict" /><Waiting busy={busy} /></>;
-  const g = result.gain, extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50;
-  const base = co.id === 'gym' ? 2e6 : 1e7, lossPct = extraLost / base;
-  const word = result.pGain >= 0.9 && lossPct < 0.03 ? 'GO' : result.pGain >= 0.6 ? 'STAGE IT' : 'HOLD';
-  const rec = decision?.recommendation, recS = rec && rec.scores.find((x) => x.id === rec.pickId);
+  const quickWord = verdictWord(result, co);
+  const rec = co.id === 'streamly' ? decision?.recommendation : null;
+  const recPlan = rec && decision.plans.find((x) => x.id === rec.pickId), recS = rec && rec.scores.find((x) => x.id === rec.pickId);
+  const word = rec ? (ACTION_WORD[rec.action] || String(rec.action).toUpperCase()) : quickWord;
+  const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, base = co.id === 'gym' ? 2e6 : 1e7;
   return (
-    <>
-      <Head title="The verdict" sub="A decision, not a guess." />
-      <div className="vd">
-        <div className={`vd-word ${word === 'HOLD' ? 'ink' : ''}`}>{word}</div>
-        <div className="vd-nums">
-          <div><b className={g.p50 > 0 ? 'o' : ''}>{$M(g.p50)}</b><span>year-1 revenue vs doing nothing</span></div>
-          <div><b>{K(Math.max(0, extraLost))}</b><span>extra {co.unit} lost ({pct(lossPct, 1)})</span></div>
-          <div><b>{pct(result.pGain)}</b><span>of {result.nFutures} futures beat doing nothing</span></div>
-        </div>
-        <p className="vd-why">
-          {word === 'HOLD' ? `At this price, ${co.rival} wins too many people. Try a smaller step, or tell them why.` :
-            word === 'STAGE IT' ? 'Worth doing, but roll it out to part of the base first and watch month-one churn.' :
-              'Clears the bar in nearly every future.'}
-        </p>
-        {co.id === 'streamly' && recS && (
-          <div className="db-card vd-full">
-            <span className="db-label">Full decision run · {decision.run.futures.toLocaleString()} futures · {decision.run.strategiesSearched.toLocaleString()} plans searched</span>
-            <b>{decision.plans.find((p) => p.id === rec.pickId)?.name}</b>
-            <span className="db-sub">{$M(recS.p50, 1)} over 12 weeks · {recS.harmP50.toFixed(2)}% extra subscribers lost · passes in {pct(recS.passShare)} of futures</span>
-          </div>
-        )}
+    <div className="vd2">
+      <div className="vd2-top">
+        <span className="db-label">{rec ? `Full decision run · ${decision.run.futures.toLocaleString()} futures · ${decision.run.strategiesSearched.toLocaleString()} plans searched` : `Quick check · ${result.nFutures} futures`}</span>
+        <div className={`vd2-word ${word === 'HOLD' ? 'ink' : ''}`}>{word}</div>
+        {rec && <span className="vd2-grade">Confidence: {rec.grade}</span>}
+        <p className="vd2-why">{rec ? <><b>{recPlan?.name}.</b> {ACTION_WHY[rec.action] || ''}</> : word === 'HOLD' ? `At this price ${co.rival} wins too many people. Try a smaller step, or tell them why.` : word === 'STAGE IT' ? 'Worth doing, but start with part of the base and watch month-one churn.' : 'Clears the bar in nearly every future.'}</p>
       </div>
-    </>
+      <div className="db-card vd2-swarm">
+        <div className="vd2-sh"><span className="db-label">Every dot is one possible future · gain vs doing nothing</span><span className="db-label">{rec ? '12-week revenue' : 'Year-1 revenue'}</span></div>
+        <Swarm values={rec ? recPlan?.value : result.gains} fmt={(v) => $M(v, 1)} />
+      </div>
+      <div className="vd2-nums">
+        {rec ? (<>
+          <div><span className="db-label">Median gain · 12 weeks</span><b className="o">{$M(recS.p50, 1)}</b></div>
+          <div><span className="db-label">Extra subscribers lost</span><b>{recS.harmP50.toFixed(2)}%</b></div>
+          <div><span className="db-label">Futures that pass the limits</span><b>{pct(recS.passShare)}</b></div>
+        </>) : (<>
+          <div><span className="db-label">Year-1 revenue</span><b className={result.gain.p50 > 0 ? 'o' : ''}>{$M(result.gain.p50)}</b></div>
+          <div><span className="db-label">Extra {co.unit} lost</span><b>{K(Math.max(0, extraLost))} <small>{pct(extraLost / base, 1)}</small></b></div>
+          <div><span className="db-label">Futures that beat doing nothing</span><b>{pct(result.pGain)}</b></div>
+        </>)}
+      </div>
+      {rec && (
+        <div className="vd2-quick">
+          <span className="db-label">Quick check · your current plan · {result.nFutures} futures</span>
+          <span>{$M(result.gain.p50)} year-1 · {K(Math.max(0, extraLost))} extra lost · beats doing nothing in {pct(result.pGain)} · <b>{quickWord}</b></span>
+        </div>
+      )}
+      <a className="vd2-link" href="/app/index.html" target="_blank" rel="noopener">Engine view: rival moves, segments, assumptions ↗</a>
+    </div>
   );
 }
 

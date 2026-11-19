@@ -66,7 +66,7 @@ self.onmessage = async (e) => {
       const gain = fut.summaries.map((s, i) => s.year1 - base.summaries[i].year1);
       self.postMessage({
         type: 'result', pack: m.pack, id: m.id, ms: performance.now() - t0, nFutures: m.nFutures, levers,
-        fans: fut.fans, baseFans: base.fans, stats: sum, gain: stats(gain), pGain: gain.filter((g) => g > 0).length / gain.length,
+        fans: fut.fans, baseFans: base.fans, stats: sum, gain: stats(gain), gains: gain, pGain: gain.filter((g) => g > 0).length / gain.length,
         baseStats: Object.fromEntries(pack.summaryMetrics.map((k) => [k, stats(base.summaries.map((s) => s[k]))])),
         rep: { series: rep.series, actorLog: rep.actorLog, events: rep.events, summary: rep.summary, nDisp: rep.nDisp },
         frames: rep.frames,

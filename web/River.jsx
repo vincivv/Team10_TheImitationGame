@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 // The crowd as a river of dots: one column per week, one dot per person (a sample),
 // stacked by what they are on that week. Dots flow from column to column as people change.
 const ORDER = [2, 1, 0, 4, 3]; // top to bottom: premium, standard, cheap tier, rival, cancelled
-export const STATE_COLORS = ['#8b9396', '#0d1011', '#4b565b', '#ff4d00', '#ffa070'];
+export const STATE_COLORS = ['#ffd166', '#ff8a3d', '#ff5d73', '#ff2e1f', '#b07cff'];
 
 export default function River({ frames, nDisp, weeks, labels, height = 460 }) {
   const cv = useRef(null);
@@ -14,14 +14,14 @@ export default function River({ frames, nDisp, weeks, labels, height = 460 }) {
   useEffect(() => {
     if (!frames) return;
     const c = cv.current, ctx = c.getContext('2d');
-    const SAMPLE = Math.min(nDisp, 2600), stride = nDisp / SAMPLE;
+    const SAMPLE = Math.min(nDisp, 5000), stride = nDisp / SAMPLE;
     const ids = Array.from({ length: SAMPLE }, (_, j) => Math.floor(j * stride));
     const K = labels.length;
     let W = 0, H = 0, dpr = 1, layout = null, raf = 0, alive = true;
     const build = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1); W = c.clientWidth; H = c.clientHeight;
       c.width = W * dpr; c.height = H * dpr;
-      const L = 120, R = 70, gapB = 10;
+      const L = 150, R = 20, gapB = 10;
       const colW = (W - L - R) / (weeks + 1);
       const inner = Math.max(6, colW - 10);
       const sp = 3.1, per = Math.max(1, Math.floor(inner / sp));
@@ -36,8 +36,11 @@ export default function River({ frames, nDisp, weeks, labels, height = 460 }) {
       for (let w = 0; w <= weeks; w++) {
         const p = new Float32Array(SAMPLE * 2), fill = new Array(K).fill(0);
         ids.forEach((i, j) => {
-          const k = frames[w * nDisp + i], n = fill[k]++;
-          p[2 * j] = L + w * colW + 5 + (n % per) * sp; p[2 * j + 1] = (bandTop[k] + Math.floor(n / per) * sp) * scaleY + 6;
+          const k = frames[w * nDisp + i]; fill[k]++;
+          // a fixed random spot inside the band: a glowing cloud, not a grid
+          const hx = Math.sin(i * 12.9898 + w * 0.7) * 43758.5453, hy = Math.sin(i * 78.233 + 1.3) * 12543.1;
+          const bh = Math.ceil(maxC[k] / per) * sp;
+          p[2 * j] = L + w * colW + (hx - Math.floor(hx)) * colW; p[2 * j + 1] = (bandTop[k] + (hy - Math.floor(hy)) * bh) * scaleY + 6;
         });
         pos.push(p);
       }
@@ -56,20 +59,21 @@ export default function River({ frames, nDisp, weeks, labels, height = 460 }) {
       const paths = STATE_COLORS.map(() => new Path2D());
       for (let w = 0; w <= Math.min(weeks, w0); w++) {
         const A = pos[w];
-        for (let j = 0; j < ids.length; j++) { const k = frames[w * nDisp + ids[j]]; paths[k].rect(A[2 * j], A[2 * j + 1], 2.2, 2.2); }
+        for (let j = 0; j < ids.length; j++) { const k = frames[w * nDisp + ids[j]]; paths[k].rect(A[2 * j], A[2 * j + 1], 1.7, 1.7); }
       }
       if (w0 < weeks && f > 0) {
         const A = pos[w0], B = pos[w0 + 1];
         for (let j = 0; j < ids.length; j++) {
           const k = frames[(w0 + 1) * nDisp + ids[j]];
-          paths[k].rect(A[2 * j] + (B[2 * j] - A[2 * j]) * e, A[2 * j + 1] + (B[2 * j + 1] - A[2 * j + 1]) * e, 2.2, 2.2);
+          paths[k].rect(A[2 * j] + (B[2 * j] - A[2 * j]) * e, A[2 * j + 1] + (B[2 * j + 1] - A[2 * j + 1]) * e, 1.7, 1.7);
         }
       }
-      paths.forEach((p, k) => { ctx.fillStyle = STATE_COLORS[k]; ctx.fill(p); });
+      ctx.globalCompositeOperation = 'lighter'; paths.forEach((p, k) => { ctx.fillStyle = STATE_COLORS[k]; ctx.globalAlpha = 0.85; ctx.fill(p); }); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
       ctx.font = '500 13px Inter, sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-      bands.forEach(({ k, y }) => { ctx.fillStyle = k >= 3 ? '#ff4d00' : '#0d1011'; ctx.fillText(labels[k], L - 14, y - 2); });
-      ctx.textAlign = 'center'; ctx.fillStyle = '#6f777a'; ctx.font = '500 11px Inter, sans-serif'; ctx.textBaseline = 'alphabetic';
-      for (let w = 0; w <= weeks; w += 2) ctx.fillText(w === 0 ? 'Start' : `Week ${w}`, L + w * colW + colW / 2, H - 4);
+      ctx.font = '600 11px "JetBrains Mono", monospace'; bands.forEach(({ k, y }) => { ctx.fillStyle = STATE_COLORS[k]; ctx.fillText(labels[k].toUpperCase(), L - 14, y - 1); });
+      ctx.textAlign = 'center'; ctx.fillStyle = '#8d979a'; ctx.font = '500 10.5px "JetBrains Mono", monospace'; ctx.textBaseline = 'alphabetic';
+      for (let w = 0; w <= weeks; w += 2) ctx.fillText(w === 0 ? 'START' : `W${String(w).padStart(2, '0')}`, L + w * colW + colW / 2, H - 4);
+      ctx.strokeStyle = 'rgba(255,255,255,0.06)'; for (let w = 0; w <= weeks; w++) { const x = L + w * colW - 2; ctx.beginPath(); ctx.moveTo(x, 10); ctx.lineTo(x, H - 18); ctx.stroke(); }
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);

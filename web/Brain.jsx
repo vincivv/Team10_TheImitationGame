@@ -2,9 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 // A rotating brain made of dots. Regions light up with the crowd's weekly state from the engine.
 // Where a region sits is a visual metaphor; how bright it is comes from the simulation.
-const INK = [13, 16, 17], OR = [255, 77, 0];
-const mix = (a) => `rgb(${INK.map((v, j) => Math.round(v + (OR[j] - v) * a)).join(',')})`;
-const RAMP = Array.from({ length: 7 }, (_, k) => mix(k / 6));
+// cool grey at rest → ember → orange → white-hot when a region is active
+const STOPS = [[52, 62, 68], [140, 40, 20], [255, 77, 0], [255, 170, 60], [255, 236, 200]];
+const ramp = (a) => { const x = Math.min(0.999, a) * (STOPS.length - 1), i = Math.floor(x), t = x - i, A = STOPS[i], B = STOPS[i + 1]; return `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * t)).join(',')})`; };
+const RAMP = Array.from({ length: 9 }, (_, k) => ramp(k / 8));
 const rnd = (i) => { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 
 export const REGIONS = [
@@ -73,19 +74,36 @@ export default function Brain({ heat, size = 520 }) {
       const S = Math.min(W, H) * 0.5, cx = W / 2, cy = H * 0.46, D = 3.2;
       const hv = heatRef.current || {};
       const paths = RAMP.map(() => [new Path2D(), new Path2D(), new Path2D()]);
+      const cen = {};
       const pulse = 0.85 + 0.15 * Math.sin(now / 300);
       for (const p of pts) {
         const x1 = p.x * ca - p.z * sa, z1 = p.x * sa + p.z * ca;
         const y2 = p.y * cb - z1 * sb, z2 = p.y * sb + z1 * cb;
         const f = D / (D - z2), X = cx + x1 * S * f, Y = cy - y2 * S * f;
-        const h = p.r ? Math.min(1, (hv[p.r] || 0) * (p.r === 'habit' ? 0.45 : pulse)) : 0;
+        const h = p.r ? Math.min(1, (hv[p.r] || 0) * (p.r === 'habit' ? 0.35 : pulse)) : 0;
         const depth = z2 > 0.25 ? 0 : z2 > -0.25 ? 1 : 2;
         const r = (p.part === 'stem' ? 1.1 : 1.35) * f;
-        const path = paths[Math.round(h * 6)][depth];
+        const path = paths[Math.round(h * 8)][depth];
+        if (p.r) { const acc = (cen[p.r] ||= [0, 0, 0]); acc[0] += X; acc[1] += Y; acc[2]++; }
         path.moveTo(X + r, Y); path.arc(X, Y, r, 0, 6.2832);
       }
-      [2, 1, 0].forEach((d) => { ctx.globalAlpha = [1, 0.62, 0.3][d]; paths.forEach((ps, k) => { ctx.fillStyle = RAMP[k]; ctx.fill(ps[d]); }); });
-      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'lighter';
+      [2, 1, 0].forEach((d) => { ctx.globalAlpha = [0.95, 0.6, 0.28][d]; paths.forEach((ps, k) => { ctx.fillStyle = RAMP[k]; ctx.fill(ps[d]); }); });
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      // boxed labels with leader lines, pushed outward from the centre of the brain
+      const NAMES = { notice: 'NOTICE', fair: 'IS THIS FAIR?', anger: 'ANGER', pain: 'PRICE PAIN', habit: 'HABIT' };
+      Object.entries(cen).forEach(([k, [sx, sy, n]]) => {
+        const x = sx / n, y = sy / n, dx = x - cx, dy = y - cy, d = Math.hypot(dx, dy) || 1;
+        const lx = x + (dx / d) * S * 0.42, ly = y + (dy / d) * S * 0.3;
+        const val = Math.round(Math.min(1, hv[k] || 0) * 100), text = `${NAMES[k]} · ${val}`;
+        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(lx, ly); ctx.stroke();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 6.2832); ctx.fill();
+        ctx.font = '600 11px "JetBrains Mono", monospace'; const w = ctx.measureText(text).width + 14;
+        const bx = lx - w / 2, by = ly - 10;
+        ctx.fillStyle = 'rgba(7,9,10,0.92)'; ctx.fillRect(bx, by, w, 20);
+        ctx.strokeStyle = k === 'habit' ? 'rgba(255,255,255,0.5)' : `rgba(255,${Math.round(170 - val)},60,0.9)`; ctx.strokeRect(bx + 0.5, by + 0.5, w - 1, 19);
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, lx, ly + 0.5); ctx.textBaseline = 'alphabetic';
+      });
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
