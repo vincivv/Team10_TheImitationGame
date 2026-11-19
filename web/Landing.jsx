@@ -25,6 +25,16 @@ export default function Landing({ onEnter }) {
         <div className="lp-scroll" aria-hidden="true"><i /><i /><i /></div>
       </section>
 
+      <section className="lp-built" aria-label="Built with">
+        <span className="lp-built-k">Built with</span>
+        <div className="lp-built-row">
+          <span className="lp-mark"><b>NVIDIA</b><em>Nemotron-Personas · 12,000 people</em></span>
+          <span className="lp-mark"><b>Claude</b><em>Anthropic · rivals, headlines, interviews</em></span>
+          <span className="lp-mark"><b>Converge</b><em>Enter · built and hosted</em></span>
+          <span className="lp-mark"><b>Antenna</b><em>real churn data · Netflix hikes</em></span>
+        </div>
+      </section>
+
       <section className="lp-sec">
         <div className="lp-copy">
           <span className="lp-tag">The problem</span>
