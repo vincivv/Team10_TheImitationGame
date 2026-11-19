@@ -30,7 +30,7 @@ async function init() {
   worlds.streaming = buildWorld(personas, { n: 12000, seed: 1 });
   worlds.gym = worlds.streaming;
   const src = Array.from(worlds.streaming.src.slice(0, 10000));
-  states = { names: personas.meta.states, of: src.map((i) => personas.cols.state[i]), age: src.map((i) => personas.cols.age[i]) };
+  states = { names: personas.meta.states, of: src.map((i) => personas.cols.state[i]), age: src.map((i) => personas.cols.age[i]), female: src.map((i) => personas.cols.sex[i]) };
   return { n: worlds.streaming.n, src, states };
 }
 

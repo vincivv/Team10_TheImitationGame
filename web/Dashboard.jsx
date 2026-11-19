@@ -5,18 +5,24 @@ import GeoMap, { STATE_NAME } from './GeoMap.jsx';
 import River, { STATE_COLORS } from './River.jsx';
 import Brain, { REGIONS } from './Brain.jsx';
 
-// Dashboard: one story down the sidebar. Company → Market → Decision → Crowd → Minds → Verdict.
+// Dashboard: a company's own customers, rebuilt as synthetic twins, then a decision tested on them.
+// Customers → Market → Decision → Crowd → Minds → Verdict, all in the sidebar with keyboard shortcuts.
 const DATA = '/data/';
 const getJSON = async (p) => { try { const r = await fetch(DATA + p); return r.ok ? r.json() : null; } catch { return null; } };
 const $M = (v, d = 0) => `${v < 0 ? '−' : '+'}$${Math.abs(v / 1e6).toFixed(d)}M`;
 const K = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : `${Math.round(v / 1e3).toLocaleString()}K`);
 const pct = (v, d = 0) => `${(v * 100).toFixed(d)}%`;
+const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = IS_MAC ? '⌘' : 'Ctrl ';
+const ALT = IS_MAC ? '⌥' : 'Alt ';
 
 const SIM_STEPS = [
-  { id: 'company', label: 'Company' }, { id: 'market', label: 'Market' }, { id: 'decision', label: 'Decision' },
-  { id: 'crowd', label: 'Crowd' }, { id: 'minds', label: 'Minds' }, { id: 'verdict', label: 'Verdict' },
+  { id: 'customers', label: 'Customers', icon: 'users', group: 'Build' }, { id: 'market', label: 'Market', icon: 'map', group: 'Build' },
+  { id: 'decision', label: 'Decision', icon: 'sliders', group: 'Test' },
+  { id: 'crowd', label: 'Crowd', icon: 'flow', group: 'Results' }, { id: 'minds', label: 'Minds', icon: 'brain', group: 'Results' },
+  { id: 'verdict', label: 'Verdict', icon: 'flag', group: 'Results' },
 ];
-const PROOF_STEPS = [{ id: 'company', label: 'Company' }, { id: 'market', label: 'Market' }, { id: 'proof', label: 'Blind test' }];
+const PROOF_STEPS = [{ id: 'market', label: 'Cities', icon: 'map', group: 'Case study' }, { id: 'proof', label: 'Blind test', icon: 'check', group: 'Case study' }];
 const CITIES = [
   { key: 'philadelphia', name: 'Philadelphia', lon: -75.165, lat: 39.953 }, { key: 'seattle', name: 'Seattle', lon: -122.332, lat: 47.606 },
   { key: 'cook', name: 'Chicago (Cook County)', lon: -87.63, lat: 41.88 }, { key: 'oakland', name: 'Oakland', lon: -122.271, lat: 37.804 },
@@ -25,20 +31,41 @@ const DEFAULTS = {
   streamly: { stdNew: 15.99, framing: 'none', saveOffer: 'none', premPolicy: 'follow', adsNew: 6.99 },
   gym: { gymStd: 43.99, framing: 'none' },
 };
+const FILES = { streamly: ['streamly_subscribers.csv', '10,000,000'], gym: ['ironhaus_members.csv', '2,000,000'] };
+
+function Icon({ name }) {
+  const P = {
+    users: <><circle cx="9" cy="8" r="3.2" /><path d="M3.5 19c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5" /><circle cx="17" cy="9" r="2.4" /><path d="M16 14.2c2.3.2 4 1.8 4.5 4.8" /></>,
+    map: <><path d="M3 6.5l5.5-2.5 7 2.5L21 4v13.5L15.5 20l-7-2.5L3 20z" /><path d="M8.5 4v13.5M15.5 6.5V20" /></>,
+    sliders: <><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></>,
+    flow: <><circle cx="5" cy="7" r="1.4" /><circle cx="9" cy="7" r="1.4" /><circle cx="13" cy="9" r="1.4" /><circle cx="17" cy="13" r="1.4" /><circle cx="19" cy="17" r="1.4" /><circle cx="5" cy="12" r="1.4" /><circle cx="9" cy="12" r="1.4" /><circle cx="5" cy="17" r="1.4" /></>,
+    brain: <><path d="M9 4.5a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 .5V5.5A2.5 2.5 0 0 0 9 4.5z" /><path d="M15 4.5a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 .5" /></>,
+    flag: <><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></>,
+    check: <><circle cx="12" cy="12" r="8" /><path d="M8.5 12.2l2.4 2.4 4.6-4.8" /></>,
+    plus: <><path d="M12 5v14M5 12h14" /></>,
+    chev: <><path d="M8 10l4 4 4-4" /></>,
+    out: <><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" /></>,
+    file: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /></>,
+  };
+  return <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[name]}</svg>;
+}
+const Kbd = ({ k }) => <span className="kbd">{k}</span>;
 
 export default function Dashboard({ onSignOut }) {
-  const [companyId, setCompanyId] = useState(null);
-  const [step, setStep] = useState('company');
+  const [companyId, setCompanyId] = useState('streamly');
+  const [step, setStep] = useState('customers');
   const [levers, setLevers] = useState(DEFAULTS);
   const [meta, setMeta] = useState(null);
   const [res, setRes] = useState({});
+  const [runs, setRuns] = useState([]);
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const [extra, setExtra] = useState({});
+  const [switcher, setSwitcher] = useState(false);
   const worker = useRef(null);
   const co = COMPANIES.find((c) => c.id === companyId);
-  const steps = co?.kind === 'proof' ? PROOF_STEPS : SIM_STEPS;
-  const result = companyId ? res[companyId] : null;
+  const steps = co.kind === 'proof' ? PROOF_STEPS : SIM_STEPS;
+  const result = res[companyId] || null;
 
   useEffect(() => {
     const w = new Worker(new URL('./sim.worker.js', import.meta.url), { type: 'module' });
@@ -48,7 +75,10 @@ export default function Dashboard({ onSignOut }) {
       if (m.type === 'ready') setMeta(m.meta);
       if (m.type === 'progress') setBusy(`Imitating future ${m.k} of ${m.n}`);
       if (m.type === 'error') { setErr(m.message.split('\n')[0]); setBusy(null); }
-      if (m.type === 'result') { setRes((r) => ({ ...r, [m.id]: m })); setBusy(null); }
+      if (m.type === 'result') {
+        setRes((r) => ({ ...r, [m.id]: m })); setBusy(null);
+        setRuns((rs) => [{ key: `${m.id}-${Date.now()}`, id: m.id, result: m, levers: m.levers }, ...rs].slice(0, 6));
+      }
     };
     w.postMessage({ type: 'init' });
     Promise.all([getJSON('results/decision_streaming.json'), getJSON('results/sodatax_test.json')]).then(([decision, soda]) => setExtra({ decision, soda }));
@@ -57,46 +87,125 @@ export default function Dashboard({ onSignOut }) {
 
   const run = (id = companyId, lv = levers[id]) => {
     const c = COMPANIES.find((x) => x.id === id);
-    if (!worker.current || !meta || !c || c.kind !== 'sim') return;
+    if (!worker.current || !meta || !c || c.kind !== 'sim' || busy) return;
     setErr(null); setBusy('Imitating…');
     worker.current.postMessage({ type: 'run', id, pack: c.pack, levers: lv, nFutures: 40, seed: 2026 });
   };
-  // run a company's default plan as soon as it's picked and the engine is ready
-  useEffect(() => { if (meta && co?.kind === 'sim' && !res[companyId] && !busy) run(); }, [meta, companyId]); // eslint-disable-line
+  useEffect(() => { if (meta && co.kind === 'sim' && !res[companyId] && !busy) run(); }, [meta, companyId]); // eslint-disable-line
 
-  const pick = (id) => { setCompanyId(id); setStep('market'); };
+  const switchTo = (id) => { setCompanyId(id); setSwitcher(false); const c = COMPANIES.find((x) => x.id === id); setStep(c.kind === 'proof' ? 'market' : 'customers'); };
+
+  // keyboard: ⌥1–⌥6 steps, ⌘K switch company, ⌘↵ run, Esc closes
+  const keys = useRef({});
+  keys.current = { steps, run, co };
+  useEffect(() => {
+    const on = (e) => {
+      const { steps: st, run: go, co: c } = keys.current;
+      const mod = IS_MAC ? e.metaKey : e.ctrlKey;
+      if (e.altKey && /^Digit[1-9]$/.test(e.code)) { const s = st[+e.code.slice(5) - 1]; if (s) { e.preventDefault(); setStep(s.id); } }
+      else if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); setSwitcher((v) => !v); }
+      else if (mod && e.key === 'Enter' && c.kind === 'sim') { e.preventDefault(); go(); }
+      else if (e.key === 'Escape') setSwitcher(false);
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
+
+  const groups = [...new Set(steps.map((s) => s.group))];
+  const stepLabel = steps.find((s) => s.id === step)?.label;
 
   return (
-    <div className="db">
-      <aside className="db-side">
-        <div className="brand"><Mark /> The Imitation Game</div>
-        {co && <button className="db-co" onClick={() => setStep('company')}><span className="db-co-n">{co.name}</span><span className="db-co-w">{co.what} · change</span></button>}
-        <nav className="db-nav">
-          {steps.map((s, i) => (
-            <button key={s.id} className={step === s.id ? 'on' : ''} disabled={!co && s.id !== 'company'} onClick={() => setStep(s.id)}>
-              <span className="db-num">{i + 1}</span>{s.label}
-            </button>
+    <div className="ds">
+      <aside className="ds-side">
+        <div className="ds-brand"><Mark /> <span>The Imitation Game</span></div>
+
+        <div className="ds-sw">
+          <button className="ds-co" onClick={() => setSwitcher((v) => !v)} aria-expanded={switcher}>
+            <span className={`ds-avatar ${co.id}`}>{co.name[0]}</span>
+            <span className="ds-co-t"><b>{co.name}</b><em>{co.kind === 'proof' ? 'Case study' : `${co.size}`}</em></span>
+            <Kbd k={`${MOD}K`} />
+          </button>
+          {switcher && (
+            <div className="ds-menu" role="menu">
+              <span className="ds-menu-h">Switch company</span>
+              {COMPANIES.map((c) => (
+                <button key={c.id} role="menuitem" className={c.id === companyId ? 'on' : ''} onClick={() => switchTo(c.id)}>
+                  <span className={`ds-avatar sm ${c.id}`}>{c.name[0]}</span>
+                  <span className="ds-co-t"><b>{c.name}</b><em>{c.what}{c.kind === 'proof' ? ' · case study' : ''}</em></span>
+                  {c.id === companyId && <span className="ds-tick">✓</span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {co.kind === 'sim' && (
+          <button className="ds-new" onClick={() => setStep('decision')}><Icon name="plus" /> New simulation <Kbd k={`${ALT}3`} /></button>
+        )}
+
+        <nav className="ds-nav">
+          {groups.map((g) => (
+            <div key={g} className="ds-group">
+              <span className="ds-gh">{g}</span>
+              {steps.filter((s) => s.group === g).map((s) => {
+                const i = steps.indexOf(s);
+                return (
+                  <button key={s.id} className={step === s.id ? 'on' : ''} onClick={() => setStep(s.id)}>
+                    <Icon name={s.icon} /><span>{s.label}</span><Kbd k={`${ALT}${i + 1}`} />
+                  </button>
+                );
+              })}
+            </div>
           ))}
+          {runs.filter((r) => r.id === companyId).length > 0 && (
+            <div className="ds-group">
+              <span className="ds-gh">Recent runs</span>
+              {runs.filter((r) => r.id === companyId).slice(0, 4).map((r) => {
+                const w = verdictWord(r.result, co);
+                const price = r.levers[co.price.key], why = co.reasons.find(([v]) => v === r.levers.framing)?.[1];
+                return (
+                  <button key={r.key} className="ds-run" onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setStep('verdict'); }}>
+                    <span className="ds-run-t">${price} · {why}</span><span className={`ds-pill ${w === 'HOLD' ? 'bad' : 'good'}`}>{w}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </nav>
-        <div className="db-side-foot">
-          <span className={`db-dot ${meta ? 'live' : ''}`} />{meta ? (busy || 'Engine ready') : 'Loading 12,000 people…'}
-          <button className="land-link" onClick={onSignOut}>Sign out</button>
+
+        <div className="ds-foot">
+          <span className="ds-avatar me">AT</span>
+          <span className="ds-co-t"><b>Alan Turing</b><em><i className={`ds-live ${meta ? 'on' : ''}`} />{meta ? (busy || 'Engine ready') : 'Loading people…'}</em></span>
+          <button className="ds-icon-btn" onClick={onSignOut} aria-label="Sign out" title="Sign out"><Icon name="out" /></button>
         </div>
       </aside>
 
-      <main className="db-main">
-        {step === 'company' && <CompanyScreen onPick={pick} current={companyId} />}
-        {co && step === 'market' && <MarketScreen co={co} result={result} meta={meta} />}
-        {co && step === 'decision' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
-        {co && step === 'crowd' && <CrowdScreen co={co} result={result} busy={busy} />}
-        {co && step === 'minds' && <MindsScreen co={co} result={result} busy={busy} />}
-        {co && step === 'verdict' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} />}
-        {co && step === 'proof' && <ProofScreen soda={extra.soda} />}
-        {co && co.kind === 'sim' && step !== 'company' && <Next steps={steps} step={step} setStep={setStep} />}
-        {co && co.kind === 'proof' && step === 'market' && <Next steps={steps} step={step} setStep={setStep} />}
-      </main>
+      <div className="ds-body" onMouseDown={() => setSwitcher(false)}>
+        <div className="ds-top">
+          <span className="ds-crumb">{co.name} <i>/</i> <b>{stepLabel}</b></span>
+          <span className="ds-top-r">
+            {busy && <span className="ds-busy"><span className="si-spin dark" />{busy}</span>}
+            {co.kind === 'sim' && <button className="ds-run-btn" onClick={() => run()} disabled={!meta || !!busy}>Run simulation <Kbd k={`${MOD}↵`} /></button>}
+          </span>
+        </div>
+        <main className="db-main">
+          {step === 'customers' && <CustomersScreen co={co} result={result} meta={meta} />}
+          {step === 'market' && <MarketScreen co={co} result={result} meta={meta} />}
+          {step === 'decision' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
+          {step === 'crowd' && <CrowdScreen co={co} result={result} busy={busy} />}
+          {step === 'minds' && <MindsScreen co={co} result={result} busy={busy} />}
+          {step === 'verdict' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} />}
+          {step === 'proof' && <ProofScreen soda={extra.soda} />}
+          <Next steps={steps} step={step} setStep={setStep} />
+        </main>
+      </div>
     </div>
   );
+}
+
+function verdictWord(result, co) {
+  const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, lossPct = extraLost / (co.id === 'gym' ? 2e6 : 1e7);
+  return result.pGain >= 0.9 && lossPct < 0.03 ? 'GO' : result.pGain >= 0.6 ? 'STAGE IT' : 'HOLD';
 }
 
 function Head({ title, sub }) {
@@ -105,33 +214,88 @@ function Head({ title, sub }) {
 function Next({ steps, step, setStep }) {
   const i = steps.findIndex((s) => s.id === step);
   if (i < 0 || i >= steps.length - 1) return null;
-  return <div className="db-next"><button className="land-cta" onClick={() => setStep(steps[i + 1].id)}>Next: {steps[i + 1].label}</button></div>;
+  return <div className="db-next"><button className="ds-next" onClick={() => setStep(steps[i + 1].id)}>Next: {steps[i + 1].label} <Kbd k={`${ALT}${i + 2}`} /></button></div>;
 }
 function Waiting({ busy }) { return <div className="db-wait"><span className="si-spin dark" />{busy || 'Imitating…'}</div>; }
 
-/* ---------------- 1. company ---------------- */
-function CompanyScreen({ onPick, current }) {
+/* ---------------- 1. customers ---------------- */
+const AGE_BANDS = [[18, 24], [25, 34], [35, 44], [45, 54], [55, 64], [65, 120]];
+function CustomersScreen({ co, result, meta }) {
+  const [more, setMore] = useState(false);
+  const stats = useMemo(() => {
+    if (!meta) return null;
+    const n = meta.src.length, ages = new Array(AGE_BANDS.length).fill(0), st = {};
+    let fem = 0;
+    for (let i = 0; i < n; i++) {
+      const a = meta.states.age[i]; const b = AGE_BANDS.findIndex(([lo, hi]) => a >= lo && a <= hi); if (b >= 0) ages[b]++;
+      if (meta.states.female[i]) fem++;
+      const s = meta.states.names[meta.states.of[i]]; st[s] = (st[s] || 0) + 1;
+    }
+    const plans = [0, 0, 0];
+    if (result) { const f = result.frames; for (let i = 0; i < result.rep.nDisp; i++) { const k = f[i]; if (k < 3) plans[k]++; } }
+    const pt = plans.reduce((a, b) => a + b, 0) || 1;
+    return { n, ages: ages.map((v) => v / n), fem: fem / n, states: Object.entries(st).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([s, v]) => [s, v / n]), plans: plans.map((v) => v / pt), hasPlans: !!result };
+  }, [meta, result]);
+  const [file, rows] = FILES[co.id];
   return (
     <>
-      <Head title="Pick a company" sub="Same crowd, same laws of feeling. Different business." />
-      <div className="co-grid">
-        {COMPANIES.map((c, i) => (
-          <button key={c.id} className={`co-card ${current === c.id ? 'on' : ''}`} onClick={() => onPick(c.id)}>
-            <CoDots seed={i} />
-            <span className="co-what">{c.what}</span>
-            <span className="co-name">{c.name}</span>
-            <span className="co-q">{c.question}</span>
-            <span className="co-meta">{c.size}</span>
-            <span className={`co-proof ${c.id === 'gym' ? 'soft' : ''}`}>{c.proof}</span>
-          </button>
-        ))}
+      <Head title="Your customers" sub={`${co.name}'s ${co.unit}, rebuilt as synthetic twins that match them. Every decision gets tested on the twins first.`} />
+      <div className="cu-flow">
+        <div className="db-card cu-src">
+          <span className="cu-file"><Icon name="file" /></span>
+          <div className="cu-src-t">
+            <b>{file}</b>
+            <span className="db-sub">{rows} rows · age, sex, state, plan, tenure</span>
+          </div>
+          <span className="ds-pill good">Matched</span>
+        </div>
+        <span className="cu-arrow" aria-hidden="true">→</span>
+        <div className="db-card cu-twins">
+          <span className="dotnum">12,000</span>
+          <span className="db-sub">synthetic twins, each standing for {co.id === 'gym' ? '~170' : '~830'} {co.unit}</span>
+        </div>
+        <span className="cu-arrow" aria-hidden="true">→</span>
+        <div className="db-card cu-mind">
+          <b>Each twin gets a mind</b>
+          <span className="db-sub">price pain · fairness · anger · habit · friends</span>
+        </div>
       </div>
+      {!stats ? <Waiting busy="Building the twins…" /> : (
+        <div className="cu-grid">
+          <div className="db-card">
+            <span className="db-label">Age</span>
+            <div className="cu-bars">
+              {stats.ages.map((v, i) => (
+                <div key={i} className="cu-bar"><i style={{ height: `${(v / Math.max(...stats.ages)) * 100}%` }} /><span>{AGE_BANDS[i][0]}{i === AGE_BANDS.length - 1 ? '+' : `–${AGE_BANDS[i][1]}`}</span><em>{pct(v)}</em></div>
+              ))}
+            </div>
+          </div>
+          <div className="db-card">
+            <span className="db-label">Sex</span>
+            <div className="cu-split"><i style={{ width: pct(stats.fem, 1) }} /></div>
+            <div className="cu-split-l"><span><b>{pct(stats.fem)}</b> women</span><span><b>{pct(1 - stats.fem)}</b> men</span></div>
+            <span className="db-label" style={{ marginTop: 22 }}>Plan</span>
+            {stats.hasPlans ? (
+              <div className="cu-plans">{[1, 0, 2].map((k) => (
+                <div key={k}><span>{co.states[k]}</span><div className="cu-pbar"><i style={{ width: pct(stats.plans[k], 1), background: STATE_COLORS[k] }} /></div><b>{pct(stats.plans[k])}</b></div>
+              ))}</div>
+            ) : <span className="db-sub">Counting plans…</span>}
+          </div>
+          <div className="db-card">
+            <span className="db-label">Top states</span>
+            <div className="cu-plans">{stats.states.map(([s, v]) => (
+              <div key={s}><span>{STATE_NAME[s] || s}</span><div className="cu-pbar"><i style={{ width: `${(v / stats.states[0][1]) * 100}%` }} /></div><b>{pct(v, 1)}</b></div>
+            ))}</div>
+          </div>
+        </div>
+      )}
+      <p className="db-fine">
+        Demo data: this file is simulated from NVIDIA's census-based personas.{' '}
+        <button className="ds-link" onClick={() => setMore((v) => !v)}>{more ? 'Hide' : 'Bring your own data'}</button>
+        {more && ' Upload a table with age, sex, state and plan (or connect a warehouse). The twins are re-weighted to match your exact mix, and the behaviour laws are re-fitted on your own past price changes. Not part of this demo.'}
+      </p>
     </>
   );
-}
-function CoDots({ seed }) {
-  const dots = useMemo(() => Array.from({ length: 48 }, (_, i) => { const x = Math.sin((i + seed * 50) * 12.9898) * 43758.5453; return x - Math.floor(x) < 0.16 + seed * 0.04; }), [seed]);
-  return <span className="co-dots">{dots.map((o, i) => <i key={i} className={o ? 'o' : ''} />)}</span>;
 }
 
 /* ---------------- 2. market ---------------- */
