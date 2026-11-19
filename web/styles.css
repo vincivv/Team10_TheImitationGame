@@ -586,3 +586,21 @@ button { font: inherit; color: inherit; }
   .cu-flow, .cu-grid { grid-template-columns: 1fr; }
   .cu-arrow { display: none; }
 }
+
+/* ---------------- dashboard v4: open layout, map full-bleed ---------------- */
+.ds-body.paper { --grid: rgba(13,16,17,.04); --grid-major: rgba(13,16,17,.075); }
+.ds-top { background: color-mix(in oklab, var(--paper) 80%, transparent); }
+.ds .db-head h1 { font-size: 32px; letter-spacing: -0.03em; }
+.ds .db-head p { display: none; }
+.db-main.full { padding: 0; max-width: none; }
+.mk-full { position: relative; height: calc(100vh - 56px); overflow: hidden; }
+.mk-title { position: absolute; left: 28px; top: 24px; pointer-events: none; }
+.mk-title h1 { margin: 0; font: 700 32px/1.1 var(--f-display); letter-spacing: -0.03em; }
+.mk-float { position: absolute; right: 24px; top: 24px; bottom: 84px; width: 300px; display: grid; gap: 14px; align-content: start; overflow-y: auto; }
+.mk-card { background: rgba(251,251,250,.88); backdrop-filter: blur(8px); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: 0 6px 24px rgba(13,16,17,.06); }
+.mk-next { position: absolute; right: 24px; bottom: 24px; }
+.mk-full .geo-back { left: 28px; right: auto; top: 78px; }
+.mk-full .geo .map-tip { top: auto; bottom: 24px; left: 28px; }
+.mk-full .mk-wait { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.bare { min-width: 0; }
+.mind .bare canvas { cursor: grab; }

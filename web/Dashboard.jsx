@@ -175,12 +175,12 @@ export default function Dashboard({ onSignOut }) {
 
         <div className="ds-foot">
           <span className="ds-avatar me">AT</span>
-          <span className="ds-co-t"><b>Alan Turing</b><em><i className={`ds-live ${meta ? 'on' : ''}`} />{meta ? (busy || 'Engine ready') : 'Loading people…'}</em></span>
+          <span className="ds-co-t"><b>Akmal Tratatatov</b><em><i className={`ds-live ${meta ? 'on' : ''}`} />{meta ? (busy || 'Engine ready') : 'Loading people…'}</em></span>
           <button className="ds-icon-btn" onClick={onSignOut} aria-label="Sign out" title="Sign out"><Icon name="out" /></button>
         </div>
       </aside>
 
-      <div className="ds-body" onMouseDown={() => setSwitcher(false)}>
+      <div className="ds-body paper" onMouseDown={() => setSwitcher(false)}>
         <div className="ds-top">
           <span className="ds-crumb">{co.name} <i>/</i> <b>{stepLabel}</b></span>
           <span className="ds-top-r">
@@ -188,15 +188,15 @@ export default function Dashboard({ onSignOut }) {
             {co.kind === 'sim' && <button className="ds-run-btn" onClick={() => run()} disabled={!meta || !!busy}>Run simulation <Kbd k={`${MOD}↵`} /></button>}
           </span>
         </div>
-        <main className="db-main">
+        <main className={`db-main ${step === 'market' ? 'full' : ''}`}>
           {step === 'customers' && <CustomersScreen co={co} result={result} meta={meta} />}
-          {step === 'market' && <MarketScreen co={co} result={result} meta={meta} />}
+          {step === 'market' && <MarketScreen co={co} result={result} meta={meta} next={() => { const i = steps.findIndex((x) => x.id === 'market'); setStep(steps[i + 1].id); }} nextLabel={steps[steps.findIndex((x) => x.id === 'market') + 1]?.label} />}
           {step === 'decision' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
           {step === 'crowd' && <CrowdScreen co={co} result={result} busy={busy} />}
           {step === 'minds' && <MindsScreen co={co} result={result} busy={busy} />}
           {step === 'verdict' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} />}
           {step === 'proof' && <ProofScreen soda={extra.soda} />}
-          <Next steps={steps} step={step} setStep={setStep} />
+          {step !== 'market' && <Next steps={steps} step={step} setStep={setStep} />}
         </main>
       </div>
     </div>
@@ -208,8 +208,8 @@ function verdictWord(result, co) {
   return result.pGain >= 0.9 && lossPct < 0.03 ? 'GO' : result.pGain >= 0.6 ? 'STAGE IT' : 'HOLD';
 }
 
-function Head({ title, sub }) {
-  return <header className="db-head"><h1>{title}</h1>{sub && <p>{sub}</p>}</header>;
+function Head({ title }) {
+  return <header className="db-head"><h1>{title}</h1></header>;
 }
 function Next({ steps, step, setStep }) {
   const i = steps.findIndex((s) => s.id === step);
@@ -300,7 +300,7 @@ function CustomersScreen({ co, result, meta }) {
 
 /* ---------------- 2. market ---------------- */
 const COUNTRIES = [['United States', 'ready', '71,160 NVIDIA personas'], ['Canada', 'soon'], ['United Kingdom', 'soon'], ['Germany', 'soon'], ['Japan', 'soon'], ['India', 'soon']];
-function MarketScreen({ co, result, meta }) {
+function MarketScreen({ co, result, meta, next, nextLabel }) {
   const [level, setLevel] = useState('world');
   const [sel, setSel] = useState(null);
   const by = useMemo(() => {
@@ -325,57 +325,54 @@ function MarketScreen({ co, result, meta }) {
   const a = s && by?.[s];
   const scale = co.id === 'gym' ? 2e6 : 1e7;
   const proof = co.kind === 'proof';
-  const title = level === 'world' ? 'Pick a market' : proof ? 'Four real cities, four real soda taxes' : 'Where the crowd pushes back';
+  const title = level === 'world' ? 'Pick a market' : proof ? 'Four real soda taxes' : 'Who leaves, state by state';
   const sub = level === 'world' ? 'Every crowd is built from real census-style personas. Click the United States.'
     : proof ? 'Philadelphia, Seattle, Chicago and Oakland taxed sugary drinks. The engine was asked to call each one blind.'
       : `${co.name}'s customers, state by state. Orange states lose the most people under the current plan.`;
   return (
-    <>
-      <Head title={title} sub={sub} />
-      <div className="mk">
-        <div className="db-card mk-map">
-          <GeoMap level={level} onLevel={setLevel} values={proof ? null : values} selected={proof ? null : s} onSelect={setSel} cities={proof ? CITIES : null} height={520} />
-          {level === 'us' && !proof && !result && <div className="mk-wait"><Waiting /></div>}
-        </div>
-        <div className="mk-side">
-          {level === 'world' && (
-            <div className="db-card">
-              <span className="db-label">Markets</span>
-              <ul className="mk-countries">
-                {COUNTRIES.map(([n, st, note]) => (
-                  <li key={n} className={st}>
-                    {st === 'ready' ? <button onClick={() => setLevel('us')}><b>{n}</b><span>{note}</span></button> : <div><b>{n}</b><span>Needs its own persona set</span></div>}
-                    <em>{st === 'ready' ? 'Ready' : 'Soon'}</em>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {level === 'us' && proof && (
-            <div className="db-card">
-              <span className="db-label">The four taxes</span>
-              <ul className="mk-list">{CITIES.map((c) => <li key={c.key}><span>{c.name}</span></li>)}</ul>
-            </div>
-          )}
-          {level === 'us' && !proof && a && (
-            <div className="db-card state-card">
-              <span className="db-label">{STATE_NAME[s]}</span>
-              <span className="dotnum o">{pct(a.left / a.n)}</span>
-              <span className="db-sub">leave within 12 weeks</span>
-              <div className="mk-kv"><span>People simulated</span><b>{a.n.toLocaleString()}</b><span>Stands for</span><b>{K((a.n / result.rep.nDisp) * scale)} {co.unit}</b><span>Average age</span><b>{Math.round(a.age / a.n)}</b></div>
-            </div>
-          )}
-          {level === 'us' && !proof && ranked.length > 0 && (
-            <div className="db-card">
-              <span className="db-label">Most likely to leave</span>
-              <ol className="mk-list">{ranked.slice(0, 5).map(([st, x]) => <li key={st}><button onClick={() => setSel(st)}>{STATE_NAME[st]}</button><b>{pct(x.left / x.n)}</b></li>)}</ol>
-              <span className="db-label" style={{ marginTop: 14 }}>Most loyal</span>
-              <ol className="mk-list">{ranked.slice(-3).reverse().map(([st, x]) => <li key={st}><button onClick={() => setSel(st)}>{STATE_NAME[st]}</button><b>{pct(x.left / x.n)}</b></li>)}</ol>
-            </div>
-          )}
-        </div>
+    <div className="mk-full">
+      <GeoMap level={level} onLevel={setLevel} values={proof ? null : values} selected={proof ? null : s} onSelect={setSel} cities={proof ? CITIES : null} height="calc(100vh - 56px)" padRight={340} padTop={70} />
+      <div className="mk-title"><h1>{title}</h1></div>
+      {level === 'us' && !proof && !result && <div className="mk-wait"><Waiting /></div>}
+      <div className="mk-float">
+        {level === 'world' && (
+          <div className="mk-card">
+            <span className="db-label">Markets</span>
+            <ul className="mk-countries">
+              {COUNTRIES.map(([n, st, note]) => (
+                <li key={n} className={st}>
+                  {st === 'ready' ? <button onClick={() => setLevel('us')}><b>{n}</b><span>{note}</span></button> : <div><b>{n}</b><span>Needs its own persona set</span></div>}
+                  <em>{st === 'ready' ? 'Ready' : 'Soon'}</em>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {level === 'us' && proof && (
+          <div className="mk-card">
+            <span className="db-label">The four taxes</span>
+            <ul className="mk-list">{CITIES.map((c) => <li key={c.key}><span>{c.name}</span></li>)}</ul>
+          </div>
+        )}
+        {level === 'us' && !proof && a && (
+          <div className="mk-card state-card">
+            <span className="db-label">{STATE_NAME[s]}</span>
+            <span className="dotnum o">{pct(a.left / a.n)}</span>
+            <span className="db-sub">leave within 12 weeks</span>
+            <div className="mk-kv"><span>People simulated</span><b>{a.n.toLocaleString()}</b><span>Stands for</span><b>{K((a.n / result.rep.nDisp) * scale)} {co.unit}</b><span>Average age</span><b>{Math.round(a.age / a.n)}</b></div>
+          </div>
+        )}
+        {level === 'us' && !proof && ranked.length > 0 && (
+          <div className="mk-card">
+            <span className="db-label">Most likely to leave</span>
+            <ol className="mk-list">{ranked.slice(0, 5).map(([st, x]) => <li key={st}><button onClick={() => setSel(st)}>{STATE_NAME[st]}</button><b>{pct(x.left / x.n)}</b></li>)}</ol>
+            <span className="db-label" style={{ marginTop: 14 }}>Most loyal</span>
+            <ol className="mk-list">{ranked.slice(-3).reverse().map(([st, x]) => <li key={st}><button onClick={() => setSel(st)}>{STATE_NAME[st]}</button><b>{pct(x.left / x.n)}</b></li>)}</ol>
+          </div>
+        )}
       </div>
-    </>
+      {level === 'us' && nextLabel && <button className="ds-next mk-next" onClick={next}>Next: {nextLabel}</button>}
+    </div>
   );
 }
 
@@ -424,7 +421,7 @@ function CrowdScreen({ co, result, busy }) {
   return (
     <>
       <Head title="The crowd reacts" sub="Every dot is a person. Watch them move, week by week, from their plan to the exit." />
-      <div className="db-card"><River frames={f} nDisp={n} weeks={W} labels={co.states} /></div>
+      <div className="bare"><River frames={f} nDisp={n} weeks={W} labels={co.states} /></div>
       <div className="cr-stats">
         {[1, 2, 0, 3, 4].map((k) => (
           <div key={k}><i style={{ background: STATE_COLORS[k] }} /><span>{co.states[k]}</span><b className={k >= 3 ? 'orange' : ''}>{pct(end[k] / n)}</b></div>
@@ -460,7 +457,7 @@ function MindsScreen({ co, result, busy }) {
     <>
       <Head title="Inside the crowd's head" sub="Every dot has a mind. Here is the whole crowd's, week by week. Drag the brain to turn it." />
       <div className="mind">
-        <div className="db-card"><Brain heat={heat} /></div>
+        <div className="bare"><Brain heat={heat} /></div>
         <div className="db-card mind-side">
           <span className="db-label">Week {w} of {s.length}</span>
           <input type="range" min="1" max={s.length} value={w} onChange={(e) => setW(+e.target.value)} aria-label="Week" />

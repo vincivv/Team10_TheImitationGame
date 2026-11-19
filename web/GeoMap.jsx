@@ -51,7 +51,7 @@ const mix = (a) => `rgb(${INK.map((v, j) => Math.round(v + (OR[j] - v) * a)).joi
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v) => Math.max(0, Math.min(1, v));
 
-export default function GeoMap({ values, selected, onSelect, cities, level, onLevel, height = 520 }) {
+export default function GeoMap({ values, selected, onSelect, cities, level, onLevel, height = 520, padRight = 0, padTop = 0 }) {
   const cv = useRef(null);
   const [hover, setHover] = useState(null);
   const G = useMemo(() => geo(), []);
@@ -73,10 +73,11 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       const Z = z.current, dur = 1300;
       const q = clamp((now - Z.t0) / dur); Z.p = Z.from + (Z.to - Z.from) * ease(q);
       const p = Z.p, { box } = G;
-      const k0 = Math.min(W / WW, H / WH) * 0.98, k1 = Math.min(W / (box.x1 - box.x0), H / (box.y1 - box.y0)) * 0.9;
+      const Wv = Math.max(200, W - padRight), Hv = Math.max(200, H - padTop);
+      const k0 = Math.min(Wv / WW, Hv / WH) * 0.96, k1 = Math.min(Wv / (box.x1 - box.x0), Hv / (box.y1 - box.y0)) * 0.86;
       const k = k0 * Math.pow(k1 / k0, p);
       const cx = WW / 2 + ((box.x0 + box.x1) / 2 - WW / 2) * p, cy = WH / 2 + ((box.y0 + box.y1) / 2 - WH / 2) * p;
-      const ox = W / 2 - cx * k, oy = H / 2 - cy * k;
+      const ox = Wv / 2 - cx * k, oy = padTop + Hv / 2 - cy * k;
       cam.current = { k, ox, oy, p };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       const { values: vals, selected: sel, hover: hv, cities: cts } = live.current;
@@ -130,7 +131,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
     };
     raf = requestAnimationFrame(draw);
     return () => { alive = false; cancelAnimationFrame(raf); };
-  }, [G, range]);
+  }, [G, range, padRight, padTop]);
 
   const pickAt = (e) => {
     const C = cam.current; if (!C) return null;
