@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { feature, mesh } from 'topojson-client';
-import { geoPath, geoNaturalEarth1, geoGraticule10, geoCentroid } from 'd3-geo';
+import { geoPath, geoMercator, geoGraticule, geoCentroid } from 'd3-geo';
 import world from 'world-atlas/countries-110m.json';
 import usStates from 'us-atlas/states-10m.json';
 
@@ -11,7 +11,9 @@ const ABBR = { Alabama: 'AL', Arizona: 'AZ', Arkansas: 'AR', California: 'CA', C
 export const STATE_NAME = Object.fromEntries(Object.entries(ABBR).map(([n, a]) => [a, n]));
 const WW = 1000, WH = 520, WSTEP = 5, F = 7, USTEP = 7;
 const ROT = [97, 0];
-const PROJ = geoNaturalEarth1().rotate(ROT).fitExtent([[0, 0], [WW, WH]], { type: 'Sphere' });
+// Flat Mercator, cropped to the inhabited latitudes, so the map is a clean rectangle with straight grid lines.
+const FRAME = { type: 'Polygon', coordinates: [[[-277 + 0.01, -58], [83 - 0.01, -58], [83 - 0.01, 82], [-277 + 0.01, 82], [-277 + 0.01, -58]]] };
+const PROJ = geoMercator().rotate(ROT).fitExtent([[0, 0], [WW, WH]], { type: 'MultiPoint', coordinates: [[-277 + 0.01, -58], [83 - 0.01, 82]] });
 const LABELS = ['Canada', 'Mexico', 'Brazil', 'Argentina', 'Russia', 'China', 'India', 'Australia', 'Greenland', 'Algeria', 'Dem. Rep. Congo', 'Kazakhstan', 'Saudi Arabia', 'Indonesia'];
 
 let GEO = null;
@@ -21,8 +23,9 @@ function geo() {
   const countries = feature(world, world.objects.countries).features.filter((f) => f.id !== '010');
   const shapes = countries.map((f) => ({ name: f.properties.name, us: f.id === '840', path: new Path2D(P(f)), c: PROJ(geoCentroid(f)) }));
   const borders = new Path2D(P(mesh(world, world.objects.countries, (a, b) => a !== b)));
-  const grat = new Path2D(P(geoGraticule10()));
-  const sphere = new Path2D(P({ type: 'Sphere' }));
+  const grat = new Path2D(P(geoGraticule().extent([[-180, -58], [180, 82]]).step([10, 10])()));
+  const [[fx0, fy0], [fx1, fy1]] = P.bounds({ type: 'MultiPoint', coordinates: [[-277 + 0.01, -58], [83 - 0.01, 82]] });
+  const sphere = new Path2D(); sphere.rect(fx0, fy0, fx1 - fx0, fy1 - fy0);
   // land dots: texture inside every country
   const c = document.createElement('canvas'); c.width = WW; c.height = WH;
   const ctx = c.getContext('2d');
@@ -40,7 +43,7 @@ function geo() {
   let [x0, y0, x1, y1] = [1e9, 1e9, -1e9, -1e9];
   l48.forEach((f) => { const [[a, b], [cc, d]] = P.bounds(f); x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, cc); y1 = Math.max(y1, d); });
   const uw = Math.ceil((x1 - x0) * F), uh = Math.ceil((y1 - y0) * F);
-  const pU = geoNaturalEarth1().rotate(ROT).scale(PROJ.scale() * F).translate([(PROJ.translate()[0] - x0) * F, (PROJ.translate()[1] - y0) * F]);
+  const pU = geoMercator().rotate(ROT).scale(PROJ.scale() * F).translate([(PROJ.translate()[0] - x0) * F, (PROJ.translate()[1] - y0) * F]);
   const u = document.createElement('canvas'); u.width = uw; u.height = uh;
   const uc = u.getContext('2d'), upath = geoPath(pU, uc);
   l48.forEach((f, i) => { uc.fillStyle = `rgb(${i + 1},0,7)`; uc.beginPath(); upath(f); uc.fill(); });
@@ -50,7 +53,7 @@ function geo() {
     if (ui[o + 3] > 200 && ui[o + 2] === 7 && l48[ui[o] - 1]) udots.push({ x: x0 + x / F, y: y0 + y / F, s: l48[ui[o] - 1].abbr });
   }
   const hit = document.createElement('canvas').getContext('2d');
-  GEO = { shapes, borders, grat, sphere, wdots, udots, statePaths, stateBorders, hit, box: { x0, y0, x1, y1 } };
+  GEO = { frame: { x0: fx0, y0: fy0, x1: fx1, y1: fy1 }, shapes, borders, grat, sphere, wdots, udots, statePaths, stateBorders, hit, box: { x0, y0, x1, y1 } };
   return GEO;
 }
 
@@ -81,11 +84,12 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       const dpr = Math.min(2, window.devicePixelRatio || 1), W = c.clientWidth, H = c.clientHeight;
       if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
       const Z = z.current; Z.p = Z.from + (Z.to - Z.from) * ease(clamp((now - Z.t0) / 1300));
-      const p = Z.p, { box } = G;
+      const p = Z.p, { box, frame } = G;
       const Wv = Math.max(200, W - padRight), Hv = Math.max(200, H - padTop);
-      const k0 = Math.min(Wv / WW, Hv / WH) * 0.98, k1 = Math.min(Wv / (box.x1 - box.x0), Hv / (box.y1 - box.y0)) * 0.86;
+      const k0 = Math.min(Wv / (frame.x1 - frame.x0), Hv / (frame.y1 - frame.y0)) * 0.97, k1 = Math.min(Wv / (box.x1 - box.x0), Hv / (box.y1 - box.y0)) * 0.86;
       const k = k0 * Math.pow(k1 / k0, p);
-      const cx = WW / 2 + ((box.x0 + box.x1) / 2 - WW / 2) * p, cy = WH / 2 + ((box.y0 + box.y1) / 2 - WH / 2) * p;
+      const fcx = (frame.x0 + frame.x1) / 2, fcy = (frame.y0 + frame.y1) / 2;
+      const cx = fcx + ((box.x0 + box.x1) / 2 - fcx) * p, cy = fcy + ((box.y0 + box.y1) / 2 - fcy) * p;
       const ox = Wv / 2 - cx * k, oy = padTop + Hv / 2 - cy * k;
       cam.current = { k, ox, oy, p };
       const { values: vals, selected: sel, hover: hv, cities: cts } = live.current;
@@ -98,7 +102,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       ctx.globalAlpha = intro;
       ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill(G.sphere);
       ctx.strokeStyle = 'rgba(13,16,17,0.09)'; ctx.lineWidth = px; ctx.stroke(G.grat);
-      ctx.strokeStyle = 'rgba(13,16,17,0.35)'; ctx.lineWidth = 1.2 * px; ctx.stroke(G.sphere);
+      
       const wa = 1 - clamp((p - 0.4) / 0.45);
       for (const s of G.shapes) {
         const isHover = hv && ((s.us && hv === 'US') || hv === 'C:' + s.name);
@@ -186,7 +190,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       ctx.moveTo(x2 - L, y2); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 - L);
       ctx.stroke();
       ctx.fillStyle = '#6f777a'; ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'right';
-      ctx.fillText(`NATURAL EARTH · ZOOM ${(k / k0).toFixed(1)}×`, x2 - 4, y2 - 6);
+      ctx.fillText(`MERCATOR · ZOOM ${(k / k0).toFixed(1)}×`, x2 - 4, y2 - 6);
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
