@@ -636,3 +636,20 @@ button { font: inherit; color: inherit; }
 .dc-next { position: absolute; right: 18px; bottom: 24px; display: inline-flex; align-items: center; gap: 10px; height: 38px; padding: 0 10px 0 14px; border: 1px solid #2c3337; border-radius: 9px; background: rgba(18,21,23,.9); color: #fff; font: 500 13.5px/1 var(--f-body); cursor: pointer; }
 .dc-next:hover { border-color: #fff; }
 .dc-next .kbd { background: transparent; border-color: #3a4245; color: #aab2b4; }
+
+/* ---------------- market: dark situation map ---------------- */
+.mk-full { background: #07090a; color: #e9ecec; }
+.mk-title h1 { color: #fff; }
+.mk-card { background: rgba(18,21,23,.88); border-color: #23292c; box-shadow: none; color: #e9ecec; }
+.mk-card .db-label { font: 500 10.5px/1.2 var(--f-mono); letter-spacing: .12em; text-transform: uppercase; color: #8d979a; }
+.mk-card .db-sub, .mk-card .mk-kv { color: #aab2b4; }
+.mk-card .mk-kv b, .mk-card .mk-list b, .mk-card .mk-list button, .mk-card .mk-list span { color: #fff; }
+.mk-card .mk-countries li { border-bottom-color: #23292c; }
+.mk-card .mk-countries b { color: #fff; }
+.mk-card .mk-countries li.soon b { color: #5c6669; }
+.mk-card .mk-countries span { color: #8d979a; }
+.mk-full .geo-back { background: rgba(18,21,23,.9); border-color: #2c3337; color: #fff; }
+.mk-full .geo-back:hover { border-color: #fff; }
+.mk-full .geo .map-tip { background: #fff; color: #07090a; }
+.mk-full .ds-next { background: rgba(18,21,23,.9); border-color: #2c3337; color: #fff; }
+.mk-full .ds-next:hover { border-color: #fff; }

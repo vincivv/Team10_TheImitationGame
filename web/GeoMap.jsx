@@ -9,7 +9,7 @@ import usStates from 'us-atlas/states-10m.json';
 // the states fade in as dots, coloured by how their people reacted. One projection for both levels.
 const ABBR = { Alabama: 'AL', Arizona: 'AZ', Arkansas: 'AR', California: 'CA', Colorado: 'CO', Connecticut: 'CT', Delaware: 'DE', 'District of Columbia': 'DC', Florida: 'FL', Georgia: 'GA', Idaho: 'ID', Illinois: 'IL', Indiana: 'IN', Iowa: 'IA', Kansas: 'KS', Kentucky: 'KY', Louisiana: 'LA', Maine: 'ME', Maryland: 'MD', Massachusetts: 'MA', Michigan: 'MI', Minnesota: 'MN', Mississippi: 'MS', Missouri: 'MO', Montana: 'MT', Nebraska: 'NE', Nevada: 'NV', 'New Hampshire': 'NH', 'New Jersey': 'NJ', 'New Mexico': 'NM', 'New York': 'NY', 'North Carolina': 'NC', 'North Dakota': 'ND', Ohio: 'OH', Oklahoma: 'OK', Oregon: 'OR', Pennsylvania: 'PA', 'Rhode Island': 'RI', 'South Carolina': 'SC', 'South Dakota': 'SD', Tennessee: 'TN', Texas: 'TX', Utah: 'UT', Vermont: 'VT', Virginia: 'VA', Washington: 'WA', 'West Virginia': 'WV', Wisconsin: 'WI', Wyoming: 'WY', Alaska: 'AK', Hawaii: 'HI' };
 export const STATE_NAME = Object.fromEntries(Object.entries(ABBR).map(([n, a]) => [a, n]));
-const WW = 1000, WH = 520, WSTEP = 5, F = 7, USTEP = 7;
+const WW = 1000, WH = 520, WSTEP = 5, F = 7, USTEP = 5;
 const ROT = [97, 0];
 // Flat Mercator, cropped to the inhabited latitudes, so the map is a clean rectangle with straight grid lines.
 const FRAME = { type: 'Polygon', coordinates: [[[-277 + 0.01, -56], [83 - 0.01, -56], [83 - 0.01, 76], [-277 + 0.01, 76], [-277 + 0.01, -56]]] };
@@ -60,6 +60,9 @@ function geo() {
 
 const INK = [13, 16, 17], OR = [255, 77, 0];
 const mix = (a) => `rgb(${INK.map((v, j) => Math.round(v + (OR[j] - v) * a)).join(',')})`;
+// heat ramp for the dark map: ember → orange → amber → white-hot
+const HEAT = [[110, 18, 8], [255, 77, 0], [255, 170, 60], [255, 238, 205]];
+const heat = (a) => { const x = Math.min(0.999, Math.max(0, a)) * (HEAT.length - 1), i = Math.floor(x), t = x - i, A = HEAT[i], B = HEAT[i + 1]; return `rgb(${A.map((v, j) => Math.round(v + (B[j] - v) * t)).join(',')})`; };
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const fmtCoord = (v, pos, neg) => `${Math.abs(v).toFixed(2)}°${v >= 0 ? pos : neg}`;
@@ -95,23 +98,23 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       cam.current = { k, ox, oy, p };
       const { values: vals, selected: sel, hover: hv, cities: cts } = live.current;
       const intro = clamp((now - born) / 800);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = '#07090a'; ctx.fillRect(0, 0, W, H);
 
       // ---- vector layer, drawn in world units
       ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
       const px = 1 / k;
       ctx.globalAlpha = intro;
       ctx.save(); ctx.clip(G.sphere);
-      ctx.strokeStyle = 'rgba(13,16,17,0.08)'; ctx.lineWidth = px; ctx.stroke(G.grat);
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = px; ctx.stroke(G.grat);
       
       const wa = 1 - clamp((p - 0.4) / 0.45);
       for (const s of G.shapes) {
         const isHover = hv && ((s.us && hv === 'US') || hv === 'C:' + s.name);
-        ctx.fillStyle = s.us ? (isHover ? 'rgba(255,77,0,0.55)' : `rgba(255,77,0,${0.38 * wa + 0.04})`) : isHover ? 'rgba(13,16,17,0.2)' : 'rgba(13,16,17,0.11)';
+        ctx.fillStyle = s.us ? (isHover ? 'rgba(255,77,0,0.55)' : `rgba(255,77,0,${0.38 * wa + 0.04})`) : isHover ? 'rgba(255,255,255,0.17)' : 'rgba(255,255,255,0.07)';
         ctx.fill(s.path);
       }
-      ctx.strokeStyle = 'rgba(13,16,17,0.55)'; ctx.lineWidth = 0.8 * px; ctx.stroke(G.coast);
-      ctx.strokeStyle = 'rgba(13,16,17,0.3)'; ctx.lineWidth = 0.6 * px; ctx.stroke(G.borders);
+      ctx.strokeStyle = 'rgba(255,255,255,0.42)'; ctx.lineWidth = 0.8 * px; ctx.stroke(G.coast);
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)'; ctx.lineWidth = 0.6 * px; ctx.stroke(G.borders);
       const us = G.shapes.find((s) => s.us);
       ctx.strokeStyle = `rgba(255,77,0,${0.5 + 0.5 * wa})`; ctx.lineWidth = 1.6 * px; ctx.stroke(us.path);
 
@@ -123,9 +126,9 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
           const v = vals ? vals[sp.abbr] : null;
           if (v == null) continue;
           const a = (v - range[0]) / Math.max(1e-9, range[1] - range[0]);
-          ctx.fillStyle = `rgba(255,77,0,${0.04 + a * 0.16})`; ctx.fill(sp.path);
+          ctx.fillStyle = `rgba(255,77,0,${0.02 + a * 0.1})`; ctx.fill(sp.path);
         }
-        ctx.strokeStyle = 'rgba(13,16,17,0.5)'; ctx.lineWidth = 0.9 * px; ctx.stroke(G.stateBorders);
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 0.8 * px; ctx.stroke(G.stateBorders);
         const focus = G.statePaths.find((sp) => sp.abbr === (hv && hv.length === 2 ? hv : sel));
         if (focus) { ctx.strokeStyle = '#ff4d00'; ctx.lineWidth = 2.2 * px; ctx.stroke(focus.path); }
       }
@@ -135,31 +138,31 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       if (wa > 0) {
         // country labels
-        ctx.globalAlpha = wa * 0.7; ctx.fillStyle = '#4a5356'; ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+        ctx.globalAlpha = wa * 0.7; ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
         for (const s of G.shapes) if (LABELS.includes(s.name) && s.c) ctx.fillText(s.name.toUpperCase(), ox + s.c[0] * k, oy + s.c[1] * k);
         if (p < 0.05) {
-          ctx.globalAlpha = 1; ctx.fillStyle = hv === 'US' ? '#ff4d00' : '#0d1011'; ctx.font = '700 12px "JetBrains Mono", monospace';
+          ctx.globalAlpha = 1; ctx.fillStyle = hv === 'US' ? '#ffb070' : '#fff'; ctx.font = '700 12px "JetBrains Mono", monospace';
           ctx.fillText(hv === 'US' ? 'UNITED STATES · CLICK TO ZOOM' : 'UNITED STATES', ox + ((box.x0 + box.x1) / 2) * k, oy + box.y0 * k - 12);
         }
       }
       if (ua > 0) {
-        const r = Math.max(1.3, (USTEP / F) * k * 0.4);
+        const r = Math.max(1.1, (USTEP / F) * k * 0.36);
         const groups = new Map();
         for (const d of G.udots) {
           const v = vals ? vals[d.s] : null;
           const a = v == null ? -1 : (v - range[0]) / Math.max(1e-9, range[1] - range[0]);
-          const col = a < 0 ? '#9aa1a3' : mix(0.1 + a * 0.9);
+          const col = a < 0 ? '#3a4245' : heat(0.12 + a * 0.88);
           if (!groups.has(col)) groups.set(col, new Path2D());
           const X = ox + d.x * k, Y = oy + d.y * k, g = groups.get(col);
           g.moveTo(X + r, Y); g.arc(X, Y, r, 0, 6.2832);
         }
-        ctx.globalAlpha = ua; groups.forEach((g, col) => { ctx.fillStyle = col; ctx.fill(g); });
+        ctx.globalAlpha = ua; ctx.globalCompositeOperation = 'lighter'; groups.forEach((g, col) => { ctx.fillStyle = col; ctx.fill(g); }); ctx.globalCompositeOperation = 'source-over';
         for (const cty of cts || []) {
           const pt = PROJ([cty.lon, cty.lat]); if (!pt) continue;
           const X = ox + pt[0] * k, Y = oy + pt[1] * k, ph = (now / 1600) % 1;
           ctx.strokeStyle = `rgba(255,77,0,${(1 - ph) * ua})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y, 7 + ph * 24, 0, 6.2832); ctx.stroke();
           ctx.fillStyle = '#ff4d00'; ctx.beginPath(); ctx.arc(X, Y, 7, 0, 6.2832); ctx.fill();
-          ctx.fillStyle = '#0d1011'; ctx.font = '600 13px Inter, sans-serif'; ctx.textAlign = X > Wv * 0.7 ? 'right' : 'left';
+          ctx.fillStyle = '#fff'; ctx.font = '600 13px Inter, sans-serif'; ctx.textAlign = X > Wv * 0.7 ? 'right' : 'left';
           ctx.fillText(cty.name, X + (X > Wv * 0.7 ? -14 : 14), Y - 12);
         }
       }
@@ -172,11 +175,11 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
         ctx.beginPath(); ctx.moveTo(m.x, 0); ctx.lineTo(m.x, H); ctx.moveTo(0, m.y); ctx.lineTo(W, m.y); ctx.stroke(); ctx.setLineDash([]);
         const ll = PROJ.invert([(m.x - ox) / k, (m.y - oy) / k]);
         if (ll && isFinite(ll[0])) {
-          ctx.fillStyle = '#0d1011'; ctx.font = '500 11px "JetBrains Mono", monospace'; ctx.textAlign = 'left';
+          ctx.fillStyle = '#fff'; ctx.font = '500 11px "JetBrains Mono", monospace'; ctx.textAlign = 'left';
           ctx.fillText(`${fmtCoord(ll[1], 'N', 'S')}  ${fmtCoord(ll[0], 'E', 'W')}`, m.x + 10, m.y - 10);
         }
       }
-      ctx.strokeStyle = 'rgba(13,16,17,0.45)'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 1.5;
       const L = 14, I = 16, x2 = Wv - I, y2 = H - I, y1t = padTop + I;
       ctx.beginPath();
       ctx.moveTo(I, y1t + L); ctx.lineTo(I, y1t); ctx.lineTo(I + L, y1t);
@@ -184,7 +187,7 @@ export default function GeoMap({ values, selected, onSelect, cities, level, onLe
       ctx.moveTo(I, y2 - L); ctx.lineTo(I, y2); ctx.lineTo(I + L, y2);
       ctx.moveTo(x2 - L, y2); ctx.lineTo(x2, y2); ctx.lineTo(x2, y2 - L);
       ctx.stroke();
-      ctx.fillStyle = '#6f777a'; ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'right';
+      ctx.fillStyle = '#8d979a'; ctx.font = '500 10px "JetBrains Mono", monospace'; ctx.textAlign = 'right';
       ctx.fillText(`MERCATOR · ZOOM ${(k / k0).toFixed(1)}×`, x2 - 4, y2 - 6);
       raf = requestAnimationFrame(draw);
     };
