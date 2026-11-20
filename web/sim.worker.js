@@ -6,6 +6,7 @@ import { runFutures, stats } from '../engine/futures.js';
 import { streaming } from '../packs/streaming.js';
 import { election } from '../packs/election.js';
 import { gymMarket } from './companies.js';
+import { BLIND, blindTwin } from './blindCases.js';
 
 const gym = {
   ...streaming, id: 'gym',
@@ -13,6 +14,13 @@ const gym = {
   init(ctx) { ctx.sc.market = gymMarket(ctx.levers); return streaming.init.call(streaming, ctx); },
 };
 const PACKS = { streaming, election, gym };
+// Blind-test companies: the streaming pack with that company's real day-0 market swapped in.
+// The no-change twin (blindBase) is the same market with the old prices kept.
+const noHike = (mk) => ({ ...mk, tiers: mk.tiers.map((t) => ({ ...t, new: t.old })) });
+for (const c of BLIND.filter((x) => !x.hidden)) {
+  PACKS[c.id] = { ...streaming, id: c.id, stateLabels: ['Ads plan', 'Ad-free', '—', 'Cancelled', 'Left for a rival'],
+    init(ctx) { ctx.sc.market = ctx.levers.blindBase ? noHike(c.market) : c.market; return streaming.init.call(streaming, ctx); } };
+}
 const DATA = '/data/';
 const worlds = {};
 let posterior = null, states = null, PERSONAS = null;
@@ -30,17 +38,19 @@ async function init() {
   PERSONAS = personas;
   worlds.streaming = buildWorld(personas, { n: 12000, seed: 1 });
   worlds.gym = worlds.streaming;
+  for (const c of BLIND) if (PACKS[c.id]) { worlds[c.id] = worlds.streaming; PACKS[c.id].defaultParams = streaming.defaultParams; PACKS[c.id].playbook = rivio; }
   const src = Array.from(worlds.streaming.src.slice(0, 10000));
   states = { names: personas.meta.states, of: src.map((i) => personas.cols.state[i]), age: src.map((i) => personas.cols.age[i]), female: src.map((i) => personas.cols.sex[i]) };
   return { n: worlds.streaming.n, src, states };
 }
 
-const isSub = (p) => p === 'streaming' || p === 'gym';
+const isSub = (p) => p === 'streaming' || p === 'gym' || BLIND.some((c) => c.id === p);
 function futures(packId, levers, nFutures, seed, progress) {
   return runFutures(PACKS[packId], worlds[packId], levers, { nFutures, seed, posterior: isSub(packId) ? posterior : null, keepRuns: true, onProgress: progress });
 }
 function baseLevers(packId) {
   if (packId === 'election') return { ...election.defaultLevers };
+  if (BLIND.some((c) => c.id === packId)) return { ...streaming.defaultLevers, blindBase: true };
   if (packId === 'gym') return { ...streaming.defaultLevers, gymStd: 39.99, framing: 'none', saveOffer: 'none', grandfather: 'none', contentDrop: 'none' };
   return { ...streaming.defaultLevers, stdNew: 12.99, adsNew: 6.99, premPolicy: 'hold', framing: 'none', grandfather: 'none', saveOffer: 'none', contentDrop: 'none' };
 }
@@ -54,6 +64,21 @@ self.onmessage = async (e) => {
   const m = e.data;
   try {
     if (m.type === 'init') { self.postMessage({ type: 'ready', meta: await init() }); return; }
+    if (m.type === 'blind') {
+      // Blind test: day-0 facts only, Netflix-tuned settings, the real outcome is never passed in.
+      const c = BLIND.find((x) => x.id === m.case), K = m.k || 40, runs = [], t0 = performance.now();
+      for (let k = 0; k < K; k++) {
+        const p = posterior ? posterior[Math.floor((k * posterior.length) / K)] : {};
+        runs.push(blindTwin(worlds.streaming, c, { ...streaming.defaultParams, ...p }, 7000 + k));
+        if (k % 2 === 1) self.postMessage({ type: 'blindProgress', case: c.id, k: k + 1, n: K });
+      }
+      const months = c.cal.map((row, i) => {
+        const v = runs.map((r) => r[i]).sort((a, b) => a - b), q = (x) => v[Math.min(v.length - 1, Math.floor(x * v.length))];
+        return { month: row[0], p10: c.base + q(0.1), p50: c.base + q(0.5), p90: c.base + q(0.9), real: row[3] };
+      });
+      self.postMessage({ type: 'blindResult', case: c.id, months, k: K, ms: performance.now() - t0 });
+      return;
+    }
     if (m.type === 'run') {
       if (m.pack === 'election' && !worlds.election) worlds.election = buildWorld(PERSONAS, { n: 100000, seed: 1, filter: election.filter });
       const pack = PACKS[m.pack];

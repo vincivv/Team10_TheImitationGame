@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { LOGOS } from './logos.js';
 import convergeIcon from './assets/converge.png';
 import antennaIcon from './assets/antenna.png';
-import deckUrl from './assets/slides/TheImitationGame-Demo.pptx?url';
 import slideUrl from './assets/slides/Team10-slide.pdf?url';
 
 export function BrandLogo({ name, size = 26 }) {
@@ -18,12 +17,15 @@ const RAMP = Array.from({ length: 6 }, (_, k) => mix(k / 5));
 const hash = (i) => { let x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
 const REDUCE = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export default function Landing({ onEnter }) {
+export default function Landing({ onEnter, onPitch }) {
   return (
     <div className="lp paper">
       <header className="land-top">
         <div className="brand"><Mark /> The Imitation Game</div>
-        <button className="land-link" onClick={onEnter}>Sign in</button>
+        <nav className="land-nav">
+          <button className="land-link" onClick={onPitch}>Pitch</button>
+          <button className="land-link" onClick={onEnter}>Sign in</button>
+        </nav>
       </header>
 
       <section className="lp-hero">
@@ -95,7 +97,7 @@ export default function Landing({ onEnter }) {
         <span className="lp-tag">Demo Day slides</span>
         <div className="lp-slides-row">
           <a className="lp-slide-btn" href={slideUrl} target="_blank" rel="noopener">Business problem · 1 slide (PDF) ↗</a>
-          <a className="lp-slide-btn ghost" href={deckUrl} download="The Imitation Game - Demo.pptx">Full deck · 10 slides (PowerPoint) ↓</a>
+          <button className="lp-slide-btn ghost" onClick={onPitch}>Animated pitch ▸</button>
         </div>
       </section>
 

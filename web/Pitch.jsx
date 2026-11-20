@@ -1,0 +1,208 @@
+import React, { useEffect, useState } from 'react';
+import { Mark } from './Landing.jsx';
+
+// The Demo Day opener: a one-minute animated story for people who know nothing about the project.
+// One person first (Gene), then the crowd, then proof, then the answer. → / click: next · ← back · F full screen.
+const rnd = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+const SLIDES = [
+  { h: null, v: Hello },
+  { h: <>Our challenge, <em>from Seda.</em></>, v: Task },
+  { h: <>Streamly wants to raise its price. <em>Who will really leave?</em></>, v: Question },
+  { h: <>Why not just ask them? <em>Because people don't do what they say.</em></>, v: Survey },
+  { h: <>So we built a crowd to ask instead. <em>Meet Gene.</em></>, v: Gene },
+  { h: <>Now meet <em>12,000 people</em> like him.</>, v: Crowd },
+  { h: <>Does it work? We tested it on Peacock, <em>without seeing the answer.</em></>, v: Blind },
+  { h: <>Our answer for Streamly: raise to $15.99, <em>but pilot it first.</em></>, v: Answer },
+  { h: <>Let's show you.</>, v: Go },
+];
+
+export default function Pitch({ onBack, onStart }) {
+  const [i, setI] = useState(0);
+  const last = SLIDES.length - 1;
+  useEffect(() => {
+    const on = (e) => {
+      if (['ArrowRight', ' ', 'PageDown', 'Enter'].includes(e.key)) { e.preventDefault(); setI((x) => Math.min(last, x + 1)); }
+      else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); setI((x) => Math.max(0, x - 1)); }
+      else if (e.key === 'f' || e.key === 'F') { const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.(); p?.catch?.(() => {}); }
+      else if (e.key === 'Escape' && !document.fullscreenElement) onBack();
+    };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, [last, onBack]);
+  const S = SLIDES[i], V = S.v;
+  return (
+    <div className="pz" onClick={(e) => { if (!e.target.closest('button')) setI((x) => Math.min(last, x + 1)); }}>
+      <header className="pz-top"><div className="brand"><Mark /> The Imitation Game</div><span>Team 10 · Demo Day</span></header>
+      <div className="pz-stage" key={i}>
+        {S.h && <h1 className="pz-h">{S.h}</h1>}
+        <div className="pz-v"><V onStart={onStart} /></div>
+      </div>
+      <footer className="pz-foot">
+        <div className="pz-prog">{SLIDES.map((_, k) => <i key={k} className={k < i ? 'done' : k === i ? 'on' : ''} />)}</div>
+        <span className="pz-hint">→ next · ← back · F full screen</span>
+      </footer>
+      <button className="pz-exit" onClick={onBack}>← Exit</button>
+    </div>
+  );
+}
+
+function CountUp({ to, decimals = 0, prefix = '', suffix = '', delay = 300, dur = 1400 }) {
+  const [v, setV] = useState(0);
+  useEffect(() => {
+    let raf = 0; const t0 = performance.now() + delay;
+    const tick = (now) => { const k = Math.max(0, Math.min(1, (now - t0) / dur)); setV(to * (1 - Math.pow(1 - k, 3))); if (k < 1) raf = requestAnimationFrame(tick); };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [to, delay, dur]);
+  return <>{prefix}{v.toFixed(decimals)}{suffix}</>;
+}
+
+/* 0 — hello */
+function Hello() {
+  const cols = 44, rows = 7;
+  return (
+    <div className="pz-hello">
+      <svg viewBox={`0 0 ${cols * 28} ${rows * 28}`} className="dots">
+        {Array.from({ length: cols * rows }, (_, k) => {
+          const c = k % cols, u = rnd(k + 2);
+          return <circle key={k} cx={14 + c * 28} cy={14 + Math.floor(k / cols) * 28} r={6} className={u < 0.06 + (c / cols) * 0.12 ? 'o' : 'g'} style={{ animationDelay: `${c * 0.03}s` }} />;
+        })}
+      </svg>
+      <span className="hi">Hi, we're Team 10.</span>
+      <h2>The Imitation Game</h2>
+      <p>We let a company try a decision on a crowd of simulated customers, <em>before trying it on real ones.</em></p>
+      <div className="who"><span>Dias Almat</span><span>Shokhabbos Mukhammatov</span><span>Akmal Shovkatov</span><span className="ch">Seda challenge · how will subscribers react to a price change?</span></div>
+    </div>
+  );
+}
+
+/* 1 — the challenge: Seda → its client Streamly → the price question */
+function Task() {
+  return (
+    <div className="pz-task2">
+      <div className="t" style={{ animationDelay: '.2s' }}><div className="tile seda">S</div><b>Seda</b><span>simulations for big decisions</span></div>
+      <span className="arr" style={{ animationDelay: '.7s' }}>→</span>
+      <div className="t" style={{ animationDelay: '.9s' }}><div className="tile stream"><svg viewBox="0 0 24 24" width="54" height="54"><path d="M8 5.5v13l11-6.5z" fill="#fff" /></svg></div><b>Streamly</b><span>10M subscribers</span></div>
+      <span className="arr" style={{ animationDelay: '1.4s' }}>→</span>
+      <div className="t" style={{ animationDelay: '1.6s' }}><div className="tile tag"><s>$12.99</s><em>$15.99</em></div><b>Raise the price?</b><span>who leaves · what the rival does</span></div>
+    </div>
+  );
+}
+
+/* 1 — say vs do */
+function Survey() {
+  return (
+    <div className="pz-survey">
+      <div className="row"><span className="lbl">Said they'd quit · survey</span><div className="track"><i className="bar o" style={{ '--w': '61%' }} /></div><b><CountUp to={61} suffix="%" delay={200} /></b></div>
+      <div className="row"><span className="lbl">Actually quit · Netflix price rises</span><div className="track"><i className="bar w" style={{ '--w': '1.2%', animationDelay: '1.6s' }} /></div><b><CountUp to={1} prefix="~" suffix="%" delay={1600} dur={600} /></b></div>
+      <p className="note" style={{ animationDelay: '2.6s' }}>What people say and what they do are very different.</p>
+    </div>
+  );
+}
+
+/* 2 — the client's question */
+function Question() {
+  const cols = 18, rows = 8;
+  return (
+    <div className="pz-q2">
+      <div className="price"><span className="old">$12.99</span><span className="new">$15.99</span><b>every 1% who leave<br />= −$19M a year</b></div>
+      <svg viewBox={`0 0 ${cols * 36} ${rows * 36}`} className="dots">
+        {Array.from({ length: cols * rows }, (_, k) => {
+          const x = 18 + (k % cols) * 36, y = 18 + Math.floor(k / cols) * 36, q = rnd(k + 9) < 0.1;
+          return <g key={k}>
+            <circle cx={x} cy={y} r={9} className={q ? 'dq' : 'd'} style={{ animationDelay: `${(k % cols) * 0.03}s` }} />
+            {q && <text x={x} y={y + 6} className="qm" textAnchor="middle" style={{ animationDelay: `${1.6 + rnd(k) * 1.2}s` }}>?</text>}
+          </g>;
+        })}
+      </svg>
+    </div>
+  );
+}
+
+/* 3 — one person */
+function Person({ x = 0, skin = '#e0b896', shirt = '#2f4a44', s = 1 }) {
+  return (
+    <g transform={`translate(${x},0) scale(${s})`}>
+      <rect x={-17} y={-140} width={14} height={136} rx={7} fill="#20282b" />
+      <rect x={3} y={-140} width={14} height={136} rx={7} fill="#20282b" />
+      <path d="M -26 -232 Q -26 -242 -14 -242 L 14 -242 Q 26 -242 26 -232 L 22 -132 L -22 -132 Z" fill={shirt} />
+      <rect x={-34} y={-236} width={11} height={100} rx={6} fill={shirt} /><rect x={23} y={-236} width={11} height={100} rx={6} fill={shirt} />
+      <rect x={-5} y={-256} width={10} height={16} fill={skin} />
+      <ellipse cx={0} cy={-276} rx={19} ry={23} fill={skin} />
+      <path d="M -19 -276 Q -20 -290 -15 -292 L -15 -272 Z M 19 -276 Q 20 -290 15 -292 L 15 -272 Z" fill="#8a8580" />
+    </g>
+  );
+}
+function Gene() {
+  return (
+    <div className="pz-gene">
+      <svg viewBox="0 0 1100 420" className="scene">
+        <line x1={0} x2={1100} y1={360} y2={360} className="floor" />
+        <g className="ads-step"><rect x={360} y={398} width={220} height={5} fill="#4ea3ff" /><text x={360} y={424} className="small blue">CHEAPER PLAN WITH ADS · $7.99</text></g>
+        <g className="gene"><g transform="translate(330,360)"><Person /><circle cx={0} cy={-276} r={52} className="glow" /></g></g>
+        <g className="tag"><text x={620} y={70} className="name">Gene</text><text x={620} y={100} className="small">Leavenworth, Kansas · $39K a year · lives alone · Standard plan</text></g>
+        <g className="mail"><rect x={60} y={110} width={150} height={96} rx={6} className="env" /><path d="M 60 116 L 135 168 L 210 116" className="envl" /><text x={135} y={236} className="small" textAnchor="middle">"Your price goes up $3"</text></g>
+        <g className="meter"><text x={620} y={150} className="small">ANGER</text><rect x={620} y={160} width={300} height={10} rx={3} className="mtrack" /><rect x={620} y={160} width={300} height={10} rx={3} className="mfill" /></g>
+        <g className="say"><text x={620} y={230} className="quote">"Three bucks adds up on $39K."</text></g>
+      </svg>
+      <p className="note">He doesn't cancel. He moves to the cheaper plan with ads. Others decide differently.</p>
+    </div>
+  );
+}
+
+/* 4 — the crowd */
+function Crowd() {
+  const cols = 34, rows = 12, cx = cols / 2, cy = rows / 2;
+  return (
+    <div className="pz-crowd">
+      <svg viewBox={`0 0 ${cols * 32} ${rows * 32}`} className="dots">
+        {Array.from({ length: cols * rows }, (_, k) => {
+          const c = k % cols, r = Math.floor(k / cols), d = Math.hypot(c - cx, r - cy), u = rnd(k + 21);
+          const fate = u < 0.07 ? 'lv' : u < 0.17 ? 'cp' : 'st';
+          return <circle key={k} cx={16 + c * 32} cy={16 + r * 32} r={7.5} className={`c ${fate}`} style={{ animationDelay: `${d * 0.07}s, ${2.4 + u * 1.6}s` }} />;
+        })}
+      </svg>
+      <div className="legend"><span><i className="st" />Stay</span><span><i className="cp" />Cheaper plan</span><span><i className="lv" />Leave</span></div>
+      <p className="note">Each one a different age, income, family and state, from US census data. Each reacts with feelings, week by week.</p>
+    </div>
+  );
+}
+
+/* 5 — blind test */
+function Blind() {
+  const W = 900, H = 340, L = 50, R = 20, T = 20, B = 40, lo = 5, hi = 9;
+  const months = ['May', 'Jun', 'Jul', 'Aug', 'Sep'], real = [6, 6, 7, 8, 8], ours = [6, 6, 7.16, 6.53, 8.01];
+  const x = (k) => L + (k / (months.length - 1)) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+  const d = (arr, from = 0) => arr.slice(from).map((v, k) => `${k ? 'L' : 'M'}${x(k + from)},${y(v)}`).join('');
+  return (
+    <div className="pz-blind">
+      <svg viewBox={`0 0 ${W} ${H}`} className="chart">
+        {[5, 6, 7, 8, 9].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="g" /><text x={L - 10} y={y(v) + 6} textAnchor="end" className="ax">{v}%</text></g>)}
+        {months.map((m, k) => <text key={m} x={x(k)} y={H - 10} textAnchor="middle" className="ax">{m}</text>)}
+        <line x1={x(1.5)} x2={x(1.5)} y1={T} y2={H - B} className="hike" /><text x={x(1.5) + 8} y={T + 14} className="ax">price rise</text>
+        <path d={d(real.slice(0, 2))} className="real" />
+        <path d={d(ours, 1)} className="ours draw" pathLength="1" />
+        <path d={d(real, 1)} className="real draw late" pathLength="1" />
+      </svg>
+      <div className="legend"><span><i className="ours" />Our engine (learned only from Netflix)</span><span><i className="real" />What really happened</span></div>
+      <p className="note">Close in 2 of 3 months for Peacock, and 6 of 7 for Disney+. Real data: Antenna.</p>
+    </div>
+  );
+}
+
+/* 6 — the answer */
+function Answer() {
+  return (
+    <div className="pz-ans">
+      <div><b className="o"><CountUp to={41} prefix="+$" suffix="M" /></b><span>extra revenue in 12 weeks</span></div>
+      <div><b><CountUp to={0.4} decimals={1} suffix="%" delay={500} /></b><span>customers lost</span></div>
+      <div><b><CountUp to={96} suffix="%" delay={700} /></b><span>of 1,000 possible futures stay safe</span></div>
+      <p className="note">Say "our costs went up", and offer the cheaper plan to anyone who tries to cancel.</p>
+    </div>
+  );
+}
+
+/* 7 — into the demo */
+function Go({ onStart }) {
+  return <div className="pz-go"><button onClick={onStart}>Open the live demo →</button></div>;
+}

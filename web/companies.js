@@ -29,6 +29,16 @@ export const COMPANIES = [
     states: ['Ortiz · likely', 'Ortiz · unlikely', 'Undecided', 'Hale · unlikely', 'Hale · likely'],
   },
   {
+    id: 'peacock', kind: 'sim', blind: 'peacock', pack: 'peacock', name: 'Peacock', what: 'Blind test · real price rise, Jul 2025',
+    size: 'Blind test · 41M subscribers', rival: 'other streamers', price: { key: 'blindPrice' }, reasons: [['content', 'Stated reason']], offers: null,
+    states: ['Premium (ads)', 'Premium Plus', '—', 'Cancelled', 'Left for a rival'], unit: 'subscribers',
+  },
+  {
+    id: 'disney', kind: 'sim', blind: 'disney', pack: 'disney', name: 'Disney+', what: 'Blind test · real price rise, Oct 2024',
+    size: 'Blind test · 54M subscribers', rival: 'other streamers', price: { key: 'blindPrice' }, reasons: [['content', 'Stated reason']], offers: null,
+    states: ['Basic (ads)', 'Premium', '—', 'Cancelled', 'Left for a rival'], unit: 'subscribers',
+  },
+  {
     id: 'soda', kind: 'proof', name: 'Sparkle Soda', what: 'Soft drinks',
     logo: 'cocacola', logoOf: 'Coca-Cola', wide: true,
     size: '4 real cities', question: 'What does a city soda tax do to sales?', proof: 'Blind-tested on 4 real soda taxes',

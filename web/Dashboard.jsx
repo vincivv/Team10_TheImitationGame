@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import BlindScreen from './Blind.jsx';
 import { Mark } from './Landing.jsx';
 import { COMPANIES } from './companies.js';
 import { LOGOS } from './logos.js';
@@ -32,6 +33,9 @@ const ELECTION_STEPS = [
   { id: 'verdict', label: 'Verdict', icon: 'flag', group: 'Results' },
 ];
 const EL_COLORS = ['#4ea3ff', '#2b5f9e', '#8d979a', '#a0432c', '#ff4d1f'];
+// Blind-test companies: same build and results screens as Streamly, but the price rise is the real one,
+// so there is no Decision step, and the last step reveals what really happened.
+const BLIND_STEPS = [...SIM_STEPS.filter((s) => s.id !== 'decision' && s.id !== 'verdict'), { id: 'blind', label: 'Blind test', icon: 'check', group: 'Results' }];
 const PROOF_STEPS = [{ id: 'market', label: 'Cities', icon: 'map', group: 'Case study' }, { id: 'proof', label: 'Blind test', icon: 'check', group: 'Case study' }];
 const CITIES = [
   { key: 'philadelphia', name: 'Philadelphia', lon: -75.165, lat: 39.953 }, { key: 'seattle', name: 'Seattle', lon: -122.332, lat: 47.606 },
@@ -40,9 +44,11 @@ const CITIES = [
 const DEFAULTS = {
   streamly: { stdNew: 15.99, framing: 'none', saveOffer: 'none', premPolicy: 'follow', adsNew: 6.99 },
   gym: { gymStd: 43.99, framing: 'none' },
+  peacock: { blind: true },
+  disney: { blind: true },
   d9: { ...ELECTION.defaultLevers },
 };
-const FILES = { streamly: ['streamly_subscribers.csv', '10,000,000'], gym: ['ironhaus_members.csv', '2,000,000'] };
+const FILES = { streamly: ['streamly_subscribers.csv', '10,000,000'], gym: ['ironhaus_members.csv', '2,000,000'], peacock: ['peacock_subscribers · Jul 2025', '41,000,000'], disney: ['disney_plus_subscribers · Oct 2024', '54,000,000'] };
 
 function Icon({ name }) {
   const P = {
@@ -60,6 +66,8 @@ function Icon({ name }) {
     co_streamly: <path d="M9 7.5v9l7.5-4.5z" fill="currentColor" stroke="none" />,
     co_gym: <><path d="M4 9v6M7 7v10M17 7v10M20 9v6M7 12h10" strokeWidth="2.2" /></>,
     co_d9: <><path d="M5 10h14v9H5z" /><path d="M8.5 10l2-4.5 5 2.2-1.2 2.3" /><path d="M9 14.5h6" /></>,
+    co_peacock: <text x="12" y="16.2" textAnchor="middle" fontSize="11.5" fontWeight="700" fill="currentColor" stroke="none">P</text>,
+    co_disney: <text x="12" y="16" textAnchor="middle" fontSize="10" fontWeight="700" fill="currentColor" stroke="none">D+</text>,
     co_soda: <><circle cx="9" cy="14" r="3" /><circle cx="15" cy="9" r="2.2" /><circle cx="15.5" cy="16" r="1.4" /></>,
   };
   return <svg className="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{P[name]}</svg>;
@@ -91,8 +99,10 @@ export default function Dashboard({ onSignOut }) {
   const [extra, setExtra] = useState({});
   const [switcher, setSwitcher] = useState(false);
   const worker = useRef(null);
+  const blindCb = useRef(null);
+  const listenBlind = useCallback((fn) => { blindCb.current = fn; }, []);
   const co = COMPANIES.find((c) => c.id === companyId);
-  const steps = co.kind === 'proof' ? PROOF_STEPS : co.kind === 'election' ? ELECTION_STEPS : SIM_STEPS;
+  const steps = co.blind ? BLIND_STEPS : co.kind === 'proof' ? PROOF_STEPS : co.kind === 'election' ? ELECTION_STEPS : SIM_STEPS;
   const result = res[companyId] || null;
 
   useEffect(() => {
@@ -100,6 +110,7 @@ export default function Dashboard({ onSignOut }) {
     worker.current = w;
     w.onmessage = (e) => {
       const m = e.data;
+      if (m.type === 'blindProgress' || m.type === 'blindResult') { blindCb.current?.(m); return; }
       if (m.type === 'ready') setMeta(m.meta);
       if (m.type === 'progress') setBusy(`Imitating future ${m.k} of ${m.n}`);
       if (m.type === 'error') { setErr(m.message.split('\n')[0]); setBusy(null); }
@@ -161,7 +172,7 @@ export default function Dashboard({ onSignOut }) {
               {COMPANIES.map((c) => (
                 <button key={c.id} role="menuitem" className={c.id === companyId ? 'on' : ''} onClick={() => switchTo(c.id)}>
                   <CoAvatar c={c} sm />
-                  <span className="ds-co-t"><b>{c.name}</b><em>{c.what}{c.kind === 'proof' ? ' · case study' : c.kind === 'election' ? ' · for fun' : ''}</em></span>
+                  <span className="ds-co-t"><b>{c.name}</b><em>{c.what}{c.blind ? '' : c.kind === 'proof' ? ' · case study' : c.kind === 'election' ? ' · for fun' : ''}</em></span>
                   {c.id === companyId && <span className="ds-tick">✓</span>}
                 </button>
               ))}
@@ -169,7 +180,7 @@ export default function Dashboard({ onSignOut }) {
           )}
         </div>
 
-        {co.pack && (
+        {co.pack && !co.blind && (
           <button className="ds-new" onClick={() => setStep('decision')}><Icon name="plus" /> New simulation <Kbd k={`${ALT}3`} /></button>
         )}
 
@@ -193,8 +204,8 @@ export default function Dashboard({ onSignOut }) {
               {runs.filter((r) => r.id === companyId).slice(0, 4).map((r) => {
                 const w = verdictWord(r.result, co);
                 return (
-                  <button key={r.key} className={`ds-run ${r.key === activeRun ? 'on' : ''}`} onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setLevers((l) => ({ ...l, [companyId]: { ...l[companyId], ...r.levers } })); setActiveRun(r.key); setStep('verdict'); }}>
-                    <span className="ds-run-t">{runLabel(co, r.result)}</span><span className={`ds-pill ${w === 'HOLD' ? 'bad' : 'good'}`}>{w}</span>
+                  <button key={r.key} className={`ds-run ${r.key === activeRun ? 'on' : ''}`} onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setLevers((l) => ({ ...l, [companyId]: { ...l[companyId], ...r.levers } })); setActiveRun(r.key); setStep(co.blind ? 'crowd' : 'verdict'); }}>
+                    <span className="ds-run-t">{runLabel(co, r.result)}</span>{!co.blind && <span className={`ds-pill ${w === 'HOLD' ? 'bad' : 'good'}`}>{w}</span>}
                   </button>
                 );
               })}
@@ -228,6 +239,7 @@ export default function Dashboard({ onSignOut }) {
           {step === 'verdict' && co.kind === 'election' && <ElectionVerdict co={co} result={result} busy={busy} />}
           {step === 'verdict' && co.kind !== 'election' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} runLabel={runLabel(co, result)} />}
           {step === 'proof' && <ProofScreen soda={extra.soda} />}
+          {step === 'blind' && co.blind && <BlindScreen key={co.id} caseId={co.blind} worker={worker.current} meta={meta} listen={listenBlind} />}
           {step !== 'market' && step !== 'decision' && <Next steps={steps} step={step} setStep={setStep} />}
         </main>
       </div>
@@ -238,6 +250,7 @@ export default function Dashboard({ onSignOut }) {
 function runLabel(co, r) {
   if (!r) return '';
   if (co.kind === 'election') return `${r.levers.focus} · ${r.levers.tone} · ${r.levers.budget}`;
+  if (co.blind) return `${co.name} · the real price rise`;
   const L = r.levers, why = co.reasons.find(([v]) => v === L.framing)?.[1] || '';
   const offer = co.offers && L.saveOffer && L.saveOffer !== 'none' ? ' · ' + co.offers.find(([v]) => v === L.saveOffer)?.[1] : '';
   return '$' + L[co.price.key] + ' · ' + why + offer;

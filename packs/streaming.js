@@ -393,7 +393,8 @@ export const streaming = {
       const inc = world.income[i];
       st.scale[i] = clamp(sigma * Math.sqrt(inc / 60000) * (world.hh[i] >= 3 ? 0.85 : 1) * (world.frugal[i] ? 0.8 : 1), 0.3 * sigma, 3 * sigma);
       const grand = ctx.hike && levers.grandfather === 'tenure2y' && data.tenure[i] >= 24 && !ctx.sc.market; // nothing to protect from without a hike
-      st.change[i] = data.billWeek[i] + (grand ? 13 : 0);
+      // market.billDelay: weeks between the announcement and existing subscribers' first higher bill (0 for Netflix)
+      st.change[i] = data.billWeek[i] + (grand ? 13 : 0) + (market.billDelay || 0);
       st.holds[i] = data.holdU[i] < market.rival.hold ? 1 : 0;
     }
     const r = market.rival;
