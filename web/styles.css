@@ -785,6 +785,9 @@ button { font: inherit; color: inherit; }
 .ds-avatar.brand-peloton { background: #181a1d; color: #fff; }
 .ds-avatar.brand-cnn { background: #cc0000; color: #fff; }
 .ds-avatar.brand-cocacola { background: #d00013; color: #fff; }
+.ds-avatar.brand-peacock { background: #000; }
+.ds-avatar.brand-disneyplus { background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .12); }
+.ds-avatar img.bl { object-fit: contain; }
 /* Wordmarks (CNN, Coca-Cola) fill the whole tile so they stay readable. */
 .ds-avatar.wide .bl { width: 28px; height: 28px; }
 .ds-avatar.sm.wide .bl { width: 24px; height: 24px; }

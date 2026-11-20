@@ -3,6 +3,11 @@ import { BlindCompare } from './Blind.jsx';
 import { Mark } from './Landing.jsx';
 import { COMPANIES } from './companies.js';
 import { LOGOS } from './logos.js';
+import peacockLogo from './assets/logos/peacock.svg';
+import disneyLogo from './assets/logos/disneyplus.svg';
+
+// Multi-colour logos (not in Simple Icons) kept as image files; public-domain marks from Wikimedia Commons.
+const LOGO_IMG = { peacock: peacockLogo, disneyplus: disneyLogo };
 import GeoMap, { STATE_NAME } from './GeoMap.jsx';
 import River, { STATE_COLORS } from './River.jsx';
 import Brain, { REGIONS } from './Brain.jsx';
@@ -76,9 +81,13 @@ const Kbd = ({ k }) => <span className="kbd">{k}</span>;
 // Company tile: the real company's mark when the fictional one stands in for it, else our own icon.
 function CoAvatar({ c, sm }) {
   const cls = `ds-avatar${sm ? ' sm' : ''} ${c.id}${c.logo ? ` brand-${c.logo}` : ''}${c.wide ? ' wide' : ''}`;
+  const title = c.logoNote || `Stands in for ${c.logoOf}`;
+  if (c.logo && LOGO_IMG[c.logo]) {
+    return <span className={cls} title={title}><img className="bl" src={LOGO_IMG[c.logo]} alt="" /></span>;
+  }
   if (!c.logo || !LOGOS[c.logo]) return <span className={cls}><Icon name={`co_${c.id}`} /></span>;
   return (
-    <span className={cls} title={c.logoNote || `Stands in for ${c.logoOf}`}>
+    <span className={cls} title={title}>
       <svg className="bl" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={LOGOS[c.logo]} /></svg>
     </span>
   );

@@ -30,12 +30,14 @@ export const COMPANIES = [
   },
   {
     id: 'peacock', kind: 'sim', blind: 'peacock', pack: 'peacock', name: 'Peacock', what: 'Blind test · real price rise, Jul 2025',
+    logo: 'peacock', logoNote: 'Peacock',
     size: 'Blind test · 41M subscribers', rival: 'other streamers', priceLabel: 'Premium', real: 10.99,
     price: { key: 'blindPrice', from: 7.99, values: [7.99, 8.99, 9.99, 10.99, 11.99, 12.99] }, reasons: [['none', 'No reason'], ['costs', 'Rising costs'], ['reason', 'Better shows']], offers: [['none', 'No offer'], ['downgrade', 'Offer the ad plan'], ['targeted', '50% off a month'], ['ladder', 'Ad plan, then 50% off']],
     states: ['Premium (ads)', 'Premium Plus', '—', 'Cancelled', 'Left for a rival'], unit: 'subscribers',
   },
   {
     id: 'disney', kind: 'sim', blind: 'disney', pack: 'disney', name: 'Disney+', what: 'Blind test · real price rise, Oct 2024',
+    logo: 'disneyplus', logoNote: 'Disney+', wide: true,
     size: 'Blind test · 54M subscribers', rival: 'other streamers', priceLabel: 'Basic', real: 9.99,
     price: { key: 'blindPrice', from: 7.99, values: [7.99, 8.99, 9.99, 10.99, 11.99] }, reasons: [['none', 'No reason'], ['costs', 'Rising costs'], ['reason', 'Better shows']], offers: [['none', 'No offer'], ['downgrade', 'Offer the ad plan'], ['targeted', '50% off a month'], ['ladder', 'Ad plan, then 50% off']],
     states: ['Basic (ads)', 'Premium', '—', 'Cancelled', 'Left for a rival'], unit: 'subscribers',
