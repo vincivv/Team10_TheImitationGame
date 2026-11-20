@@ -10,9 +10,11 @@ const SLIDES = [
   { h: <>Streamly wants to raise its price. <em>Who will really leave?</em></>, v: Question },
   { h: <>Why not just ask them? <em>Because people don't do what they say.</em></>, v: Survey },
   { h: <>So we built a crowd to ask instead. <em>Meet Gene.</em></>, v: Gene },
+  { h: <>Inside Gene's head, <em>every week.</em></>, v: Mind },
   { h: <>Now meet <em>12,000 people</em> like him.</>, v: Crowd },
   { h: <>Does it work? We tested it on Peacock, <em>without seeing the answer.</em></>, v: Blind },
   { h: <>Our answer for Streamly: raise to $15.99, <em>but pilot it first.</em></>, v: Answer },
+  { h: <>Why it matters <em>for Seda.</em></>, v: Next },
   { h: <>Let's show you.</>, v: Go },
 ];
 
@@ -150,6 +152,30 @@ function Gene() {
   );
 }
 
+/* 3b — one mind, step by step */
+function Mind() {
+  const steps = [['Notice', 'reads the email'], ['Judge', 'no reason given: unfair'], ['Feel', 'anger, money pain'], ['Choose', 'cheaper plan']];
+  return (
+    <div className="pz-mind">
+      <svg viewBox="0 0 1200 380" className="loop">
+        <path d="M 1050 250 C 1050 360, 150 360, 150 250" className="back" />
+        <text x={600} y={372} textAnchor="middle" className="wk">NEXT WEEK, AGAIN</text>
+        {steps.map(([t, d], k) => {
+          const cx = 150 + k * 300;
+          return <g key={t} className="st" style={{ animationDelay: `${0.3 + k * 0.7}s` }}>
+            {k < 3 && <line x1={cx + 95} x2={cx + 205} y1={150} y2={150} className="link" />}
+            <circle cx={cx} cy={150} r={92} className={`ring ${k === 3 ? 'last' : ''}`} />
+            <circle cx={cx} cy={150} r={92} className="pulse" style={{ animationDelay: `${0.3 + k * 0.7}s` }} />
+            <text x={cx} y={146} textAnchor="middle" className="t">{t}</text>
+            <text x={cx} y={180} textAnchor="middle" className="d">{d}</text>
+          </g>;
+        })}
+      </svg>
+      <p className="note" style={{ animationDelay: '3.4s' }}>Rules from behaviour research: losses hurt twice as much as gains, and habit slows people down.</p>
+    </div>
+  );
+}
+
 /* 4 — the crowd */
 function Crowd() {
   const cols = 34, rows = 12, cx = cols / 2, cy = rows / 2;
@@ -198,6 +224,16 @@ function Answer() {
       <div><b><CountUp to={0.4} decimals={1} suffix="%" delay={500} /></b><span>customers lost</span></div>
       <div><b><CountUp to={96} suffix="%" delay={700} /></b><span>of 1,000 possible futures stay safe</span></div>
       <p className="note">Say "our costs went up", and offer the cheaper plan to anyone who tries to cancel.</p>
+    </div>
+  );
+}
+
+/* 6b — why it matters */
+function Next() {
+  const items = [['2s', 'per run, in a browser'], ['$0', 'AI cost per person'], ['Any', 'subscription business'], ['Next', 'gyms and phone plans']];
+  return (
+    <div className="pz-next">
+      {items.map(([b, t], k) => <div key={t} style={{ animationDelay: `${0.2 + k * 0.35}s` }}><b className={k === 0 ? 'o' : ''}>{b}</b><span>{t}</span></div>)}
     </div>
   );
 }
