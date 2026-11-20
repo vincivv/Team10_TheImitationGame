@@ -838,3 +838,12 @@ button { font: inherit; color: inherit; }
   .cu-src .ds-pill { position: static; }
   .cu-src-t { min-width: 0; flex: 1; }
 }
+
+/* Demo Day slides: two small links at the end of the landing page */
+.lp-slides { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 8px 16px 40px; }
+.lp-slides-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.lp-slide-btn { display: inline-flex; align-items: center; height: 40px; padding: 0 18px; background: var(--ink); color: #fff; font: 500 13px/1 var(--f-body); text-decoration: none; transition: background .2s ease; }
+.lp-slide-btn:hover { background: var(--orange); }
+.lp-slide-btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
+.lp-slide-btn.ghost:hover { background: var(--ink); color: #fff; }
+.lp-slide-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }

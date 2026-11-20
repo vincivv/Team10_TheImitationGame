@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { LOGOS } from './logos.js';
 import convergeIcon from './assets/converge.png';
 import antennaIcon from './assets/antenna.png';
+import deckUrl from './assets/slides/TheImitationGame-Demo.pptx?url';
+import slideUrl from './assets/slides/Team10-slide.pdf?url';
 
 export function BrandLogo({ name, size = 26 }) {
   return <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={LOGOS[name]} /></svg>;
@@ -87,6 +89,14 @@ export default function Landing({ onEnter }) {
         <span className="lp-tag">What you get</span>
         <Payoff />
         <button className="land-cta" onClick={onEnter}>Run the imitation</button>
+      </section>
+
+      <section className="lp-slides" aria-label="Demo Day slides">
+        <span className="lp-tag">Demo Day slides</span>
+        <div className="lp-slides-row">
+          <a className="lp-slide-btn" href={slideUrl} target="_blank" rel="noopener">Business problem · 1 slide (PDF) ↗</a>
+          <a className="lp-slide-btn ghost" href={deckUrl} download="The Imitation Game - Demo.pptx">Full deck · 10 slides (PowerPoint) ↓</a>
+        </div>
       </section>
 
       <footer className="lp-foot">Team 10 · Converge 30×30 · Personas: NVIDIA Nemotron-Personas-USA (CC BY 4.0)</footer>
