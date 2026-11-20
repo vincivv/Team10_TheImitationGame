@@ -79,6 +79,39 @@ export default function BlindScreen({ caseId, worker, meta, listen }) {
   );
 }
 
+// Inline comparison under the New simulation page: runs automatically for the real price rise, shows both lines.
+export function BlindCompare({ caseId, worker, meta, listen, runKey }) {
+  const c = BLIND.find((x) => x.id === caseId);
+  const [result, setResult] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    listen((m) => { if (m.case === caseId && m.type === 'blindResult') { setResult(m); setBusy(false); } });
+    return () => listen(null);
+  }, [caseId, listen]);
+  useEffect(() => {
+    if (!worker || !meta) { getJSON('results/blind_web.json').then((f) => f?.cases?.[caseId] && setResult({ ...f.cases[caseId], fallback: true })); return; }
+    setBusy(true); setResult(null);
+    worker.postMessage({ type: 'blind', case: caseId, k: 40 });
+  }, [caseId, worker, meta, runKey]);
+  const close = result ? result.months.filter((m) => Math.abs(m.p50 - m.real) <= 0.5).length : 0;
+  return (
+    <section className="rp bt-inline">
+      <div className="rp-h"><span>Compared with what really happened · {c.name}, {c.when}</span><span>{busy ? 'running…' : result ? `close in ${close} of ${result.months.length} months` : ''}</span></div>
+      <div className="rp-b"><BlindChart c={c} result={result} state={result ? 'revealed' : 'running'} /></div>
+      <div className="rp-f bt-legend"><span><i className="me" />Our engine, monthly cancellations</span><span><i className="real" />Real (Antenna)</span><span><i className="norm" />Normal month</span></div>
+      {result && (
+        <table className="rp-t bt-mini"><thead><tr><th>Month</th>{result.months.map((m) => <th key={m.month} className="n">{m.month}</th>)}</tr></thead>
+          <tbody>
+            <tr><td>Our engine</td>{result.months.map((m) => <td key={m.month} className="n o">{m.p50.toFixed(1)}%</td>)}</tr>
+            <tr><td>Real</td>{result.months.map((m) => <td key={m.month} className="n">{m.real.toFixed(1)}%</td>)}</tr>
+          </tbody>
+        </table>
+      )}
+      <div className="rp-f">The engine learned only from Netflix's 2022–23 price rises; it never saw {c.name}'s numbers. Source: {c.source}.</div>
+    </section>
+  );
+}
+
 function BlindChart({ c, result, state }) {
   const W = 640, H = 300, L = 40, R = 16, T = 18, B = 30;
   const labels = [...c.pre.map((p) => p[0]), ...c.cal.map((m) => m[0])];

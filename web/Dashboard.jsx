@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import BlindScreen from './Blind.jsx';
+import { BlindCompare } from './Blind.jsx';
 import { Mark } from './Landing.jsx';
 import { COMPANIES } from './companies.js';
 import { LOGOS } from './logos.js';
@@ -35,7 +35,7 @@ const ELECTION_STEPS = [
 const EL_COLORS = ['#4ea3ff', '#2b5f9e', '#8d979a', '#a0432c', '#ff4d1f'];
 // Blind-test companies: same build and results screens as Streamly, but the price rise is the real one,
 // so there is no Decision step, and the last step reveals what really happened.
-const BLIND_STEPS = [...SIM_STEPS.filter((s) => s.id !== 'decision' && s.id !== 'verdict'), { id: 'blind', label: 'Blind test', icon: 'check', group: 'Results' }];
+const BLIND_STEPS = SIM_STEPS;
 const PROOF_STEPS = [{ id: 'market', label: 'Cities', icon: 'map', group: 'Case study' }, { id: 'proof', label: 'Blind test', icon: 'check', group: 'Case study' }];
 const CITIES = [
   { key: 'philadelphia', name: 'Philadelphia', lon: -75.165, lat: 39.953 }, { key: 'seattle', name: 'Seattle', lon: -122.332, lat: 47.606 },
@@ -44,8 +44,8 @@ const CITIES = [
 const DEFAULTS = {
   streamly: { stdNew: 15.99, framing: 'none', saveOffer: 'none', premPolicy: 'follow', adsNew: 6.99 },
   gym: { gymStd: 43.99, framing: 'none' },
-  peacock: { blind: true },
-  disney: { blind: true },
+  peacock: { blindPrice: 10.99, framing: 'reason', saveOffer: 'none' },
+  disney: { blindPrice: 9.99, framing: 'reason', saveOffer: 'none' },
   d9: { ...ELECTION.defaultLevers },
 };
 const FILES = { streamly: ['streamly_subscribers.csv', '10,000,000'], gym: ['ironhaus_members.csv', '2,000,000'], peacock: ['peacock_subscribers · Jul 2025', '41,000,000'], disney: ['disney_plus_subscribers · Oct 2024', '54,000,000'] };
@@ -122,7 +122,8 @@ export default function Dashboard({ onSignOut }) {
       }
     };
     w.postMessage({ type: 'init' });
-    Promise.all([getJSON('results/decision_streaming.json'), getJSON('results/sodatax_test.json')]).then(([decision, soda]) => setExtra({ decision, soda }));
+    Promise.all([getJSON('results/decision_streaming.json'), getJSON('results/sodatax_test.json'), getJSON('results/search_gym.json'), getJSON('results/search_peacock.json'), getJSON('results/search_disney.json')])
+      .then(([decision, soda, gym, peacock, disney]) => setExtra({ decision, soda, search: { gym, peacock, disney } }));
     return () => w.terminate();
   }, []);
 
@@ -180,7 +181,7 @@ export default function Dashboard({ onSignOut }) {
           )}
         </div>
 
-        {co.pack && !co.blind && (
+        {co.pack && (
           <button className="ds-new" onClick={() => setStep('decision')}><Icon name="plus" /> New simulation <Kbd k={`${ALT}3`} /></button>
         )}
 
@@ -204,7 +205,7 @@ export default function Dashboard({ onSignOut }) {
               {runs.filter((r) => r.id === companyId).slice(0, 4).map((r) => {
                 const w = verdictWord(r.result, co);
                 return (
-                  <button key={r.key} className={`ds-run ${r.key === activeRun ? 'on' : ''}`} onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setLevers((l) => ({ ...l, [companyId]: { ...l[companyId], ...r.levers } })); setActiveRun(r.key); setStep(co.blind ? 'crowd' : 'verdict'); }}>
+                  <button key={r.key} className={`ds-run ${r.key === activeRun ? 'on' : ''}`} onClick={() => { setRes((x) => ({ ...x, [companyId]: r.result })); setLevers((l) => ({ ...l, [companyId]: { ...l[companyId], ...r.levers } })); setActiveRun(r.key); setStep('verdict'); }}>
                     <span className="ds-run-t">{runLabel(co, r.result)}</span>{!co.blind && <span className={`ds-pill ${w === 'HOLD' ? 'bad' : 'good'}`}>{w}</span>}
                   </button>
                 );
@@ -233,13 +234,12 @@ export default function Dashboard({ onSignOut }) {
           {step === 'market' && co.kind === 'election' && <ElectionMap co={co} result={result} busy={busy} next={() => setStep('verdict')} />}
           {step === 'market' && co.kind !== 'election' && <MarketScreen co={co} result={result} meta={meta} next={() => { const i = steps.findIndex((x) => x.id === 'market'); setStep(steps[i + 1].id); }} nextLabel={steps[steps.findIndex((x) => x.id === 'market') + 1]?.label} />}
           {step === 'decision' && co.kind === 'election' && <ElectionDecision co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
-          {step === 'decision' && co.kind !== 'election' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} />}
+          {step === 'decision' && co.kind !== 'election' && <DecisionScreen co={co} lv={levers[co.id]} setLv={(v) => setLevers({ ...levers, [co.id]: v })} run={() => run()} busy={busy} err={err} result={result} next={() => setStep('crowd')} reset={() => { const lv = { ...DEFAULTS[co.id] }; setLevers({ ...levers, [co.id]: lv }); run(co.id, lv); }} blind={co.blind ? { worker: worker.current, meta, listen: listenBlind } : null} />}
           {step === 'crowd' && <CrowdScreen co={co} result={result} busy={busy} />}
           {step === 'minds' && <MindsScreen co={co} result={result} busy={busy} />}
           {step === 'verdict' && co.kind === 'election' && <ElectionVerdict co={co} result={result} busy={busy} />}
-          {step === 'verdict' && co.kind !== 'election' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} runLabel={runLabel(co, result)} />}
+          {step === 'verdict' && co.kind !== 'election' && <VerdictScreen co={co} result={result} busy={busy} decision={extra.decision} search={extra.search?.[co.id]} blind={co.blind ? { worker: worker.current, meta, listen: listenBlind } : null} reset={() => { const lv = { ...DEFAULTS[co.id] }; setLevers({ ...levers, [co.id]: lv }); run(co.id, lv); }} runLabel={runLabel(co, result)} onTry={(lv) => { const next = { ...levers[co.id], ...lv }; setLevers({ ...levers, [co.id]: next }); run(co.id, next); }} />}
           {step === 'proof' && <ProofScreen soda={extra.soda} />}
-          {step === 'blind' && co.blind && <BlindScreen key={co.id} caseId={co.blind} worker={worker.current} meta={meta} listen={listenBlind} />}
           {step !== 'market' && step !== 'decision' && <Next steps={steps} step={step} setStep={setStep} />}
         </main>
       </div>
@@ -250,7 +250,7 @@ export default function Dashboard({ onSignOut }) {
 function runLabel(co, r) {
   if (!r) return '';
   if (co.kind === 'election') return `${r.levers.focus} · ${r.levers.tone} · ${r.levers.budget}`;
-  if (co.blind) return `${co.name} · the real price rise`;
+  if (co.blind) { const L = r.levers, why = co.reasons.find(([v]) => v === L.framing)?.[1] || ''; return `${co.priceLabel} $${L.blindPrice}${L.blindPrice === co.real ? ' (real)' : ''} · ${why}`; }
   const L = r.levers, why = co.reasons.find(([v]) => v === L.framing)?.[1] || '';
   const offer = co.offers && L.saveOffer && L.saveOffer !== 'none' ? ' · ' + co.offers.find(([v]) => v === L.saveOffer)?.[1] : '';
   return '$' + L[co.price.key] + ' · ' + why + offer;
@@ -258,8 +258,11 @@ function runLabel(co, r) {
 
 function verdictWord(result, co) {
   if (co.kind === 'election') return result.winProb >= 0.5 ? 'FAVOURED' : 'UPHILL';
-  const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, lossPct = extraLost / (co.id === 'gym' ? 2e6 : 1e7);
-  return result.pGain >= 0.9 && lossPct < 0.03 ? 'GO' : result.pGain >= 0.6 ? 'STAGE IT' : 'HOLD';
+  const extraLost = result.lostPaired?.p50 ?? (result.stats.subsLost.p50 - result.baseStats.subsLost.p50), lossPct = extraLost / (co.id === 'gym' ? 2e6 : co.id === 'peacock' ? 41e6 : co.id === 'disney' ? 54e6 : 1e7);
+  if (co.price?.from && Number(result.levers?.[co.price.key]) === co.price.from) return 'NO CHANGE';
+  // same harm limit as the decision search (data/decision_config.json: at most 1.5% extra subscribers lost)
+  if (lossPct > 0.015) return 'HOLD';
+  return result.pGain >= 0.9 ? 'GO' : result.pGain >= 0.6 ? 'STAGE IT' : 'HOLD';
 }
 
 function Head({ title }) {
@@ -422,26 +425,29 @@ function Seg({ label, options, value, onChange }) {
     </div>
   );
 }
-function DecisionScreen({ co, lv, setLv, run, busy, err, result, next }) {
+function DecisionScreen({ co, lv, setLv, run, busy, err, result, next, reset, blind }) {
   const [turn, setTurn] = useState(true);
   const [links, setLinks] = useState(true);
   const [ps, setPs] = useState(1);
   const p = co.price, price = lv[p.key];
-  const extraLost = result ? result.stats.subsLost.p50 - result.baseStats.subsLost.p50 : 0;
+  const extraLost = result ? (result.lostPaired?.p50 ?? result.stats.subsLost.p50 - result.baseStats.subsLost.p50) : 0;
+  const isReal = co.blind && result && Object.entries(DEFAULTS[co.id]).every(([k, v]) => String(result.levers[k]) === String(v));
   return (
+    <>
     <div className="dc-full">
       <Radial frames={result?.frames} nDisp={result?.rep.nDisp} weeks={result?.rep.series.length} labels={co.states} playKey={result} turning={turn} pointSize={ps} links={links} />
-      <div className="dc-title"><span className="dp-label">New simulation · {co.name}</span><h1>What if Standard costs <em>${price}</em>?</h1></div>
+      <div className="dc-title"><span className="dp-label">New simulation · {co.name}</span><h1>What if {co.priceLabel || 'Standard'} costs <em>${price}</em>?</h1></div>
       <aside className="dp">
         <div className="dp-sec">
           <span className="dp-h">Plan</span>
           <div className="dp-row">
-            <span className="dp-label">Standard price <b>${p.from} → ${price}</b></span>
+            <span className="dp-label">{co.priceLabel || 'Standard'} price <b>${p.from} → ${price}</b></span>
             <input type="range" min="0" max={p.values.length - 1} step="1" value={Math.max(0, p.values.indexOf(price))} onChange={(e) => setLv({ ...lv, [p.key]: p.values[+e.target.value] })} aria-label="New price" />
           </div>
           <Seg label="Message" options={co.reasons} value={lv.framing} onChange={(v) => setLv({ ...lv, framing: v })} />
           {co.offers && <Seg label="Cancel flow" options={co.offers} value={lv.saveOffer} onChange={(v) => setLv({ ...lv, saveOffer: v })} />}
           <button className="dp-run" onClick={run} disabled={!!busy}>{busy ? busy : 'Run simulation'} {!busy && <Kbd k={`${MOD}↵`} />}</button>
+          {co.blind && <button className="dp-reset" onClick={reset} disabled={!!busy}>↺ Use {co.name}'s real price rise</button>}
           {err && <span className="dp-err">{err}</span>}
         </div>
         <div className="dp-sec">
@@ -453,6 +459,7 @@ function DecisionScreen({ co, lv, setLv, run, busy, err, result, next }) {
       </aside>
       <div className="dc-read">
         {result ? (<>
+          <div><span className="dp-label">Answer</span><b className={verdictWord(result, co) === 'HOLD' ? '' : 'o'}>{verdictWord(result, co)}</b></div>
           <div><span className="dp-label">Year-1 revenue</span><b className={result.gain.p50 > 0 ? 'o' : ''}>{$M(result.gain.p50)}</b></div>
           <div><span className="dp-label">Extra {co.unit} lost</span><b>{K(Math.max(0, extraLost))}</b></div>
           <div><span className="dp-label">Futures that beat doing nothing</span><b>{pct(result.pGain)}</b></div>
@@ -460,7 +467,15 @@ function DecisionScreen({ co, lv, setLv, run, busy, err, result, next }) {
         </>) : <span className="dp-meta">{busy || 'Waiting for the engine…'}</span>}
       </div>
       {result && <button className="dc-next" onClick={next}>Next: Crowd <Kbd k={`${ALT}4`} /></button>}
+      {blind && result && <span className="dc-scroll">{isReal ? 'Scroll down: compared with real data ↓' : ''}</span>}
     </div>
+    {blind && result && (
+      <div className="dc-below">
+        {isReal ? <BlindCompare caseId={co.blind} worker={blind.worker} meta={blind.meta} listen={blind.listen} runKey={result} />
+          : <section className="rp"><div className="rp-b dc-note">Real data exists only for {co.name}'s actual price rise. Click <b>↺ Use {co.name}'s real price rise</b> to run it and compare with what really happened.</div></section>}
+      </div>
+    )}
+    </>
   );
 }
 
@@ -556,11 +571,16 @@ const ACTION_WHY = {
   pilot: 'Run it on a small group first and watch month-one churn before rolling out.',
   hold: 'No plan clears the limits. Keep the price and redesign the plan.',
 };
-function VerdictScreen({ co, result, busy, decision, runLabel }) {
+function VerdictScreen({ co, result, busy, decision, search, runLabel, onTry, blind, reset }) {
   if (!result) return <><Head title="Decision memo" /><Waiting busy={busy} /></>;
   const quickWord = verdictWord(result, co);
-  const rec = co.id === 'streamly' ? decision?.recommendation : null;
-  const recPlan = rec && decision.plans.find((x) => x.id === rec.pickId), recS = rec && rec.scores.find((x) => x.id === rec.pickId);
+  // The offline decision search (1,920 plans × 1,000 futures) picked one plan. Its full memo is shown only when
+  // YOUR run is that plan; any other run gets a memo built from your own run, plus a pointer to the pick.
+  const pick = co.id === 'streamly' ? decision?.recommendation : null;
+  const pickPlan = pick && decision.plans.find((x) => x.id === pick.pickId), pickS = pick && pick.scores.find((x) => x.id === pick.pickId);
+  const isPick = !!pickPlan && Object.entries(pickPlan.levers).every(([k, v]) => String(result.levers[k]) === String(v));
+  const rec = isPick ? pick : null;
+  const recPlan = rec && pickPlan, recS = rec && pickS;
   const story = rec ? decision.narrative : null; // the decision run's plain-language account (engine/decision.js)
   // keep the memo short: the three lines that matter most from each list
   const top = (items, keep) => { if (!items) return null; const hit = items.filter((x) => keep.some((k) => x.startsWith(k))); return (hit.length ? hit : items).slice(0, 3); };
@@ -570,15 +590,15 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
   // how the competitor is likely to react, shown before the next steps (the playbook caveat goes in the footer)
   const rivalList = story?.rival?.filter((x) => x !== decision.rivalNote).slice(0, 3);
   const word = rec ? (ACTION_WORD[rec.action] || String(rec.action).toUpperCase()) : quickWord;
-  const extraLost = result.stats.subsLost.p50 - result.baseStats.subsLost.p50, base = co.id === 'gym' ? 2e6 : 1e7;
+  const extraLost = result.lostPaired?.p50 ?? (result.stats.subsLost.p50 - result.baseStats.subsLost.p50), base = co.id === 'gym' ? 2e6 : co.id === 'peacock' ? 41e6 : co.id === 'disney' ? 54e6 : 1e7;
   const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-  const why = rec ? ACTION_WHY[rec.action] : word === 'HOLD' ? `At this price ${co.rival} wins too many people. Try a smaller step, or explain the rise.` : word === 'STAGE IT' ? 'Worth doing; start with part of the base and watch month-one churn.' : 'Clears the bar in nearly every future.';
+  const why = rec ? ACTION_WHY[rec.action] : word === 'NO CHANGE' ? 'Same price as today, so nothing to gain or lose. Pick a new price on the Decision step.' : word === 'HOLD' ? (extraLost / base > 0.015 ? `Loses ${pct(extraLost / base, 1)} of ${co.unit}, over the 1.5% limit. Try a smaller step, explain the rise, or offer a cheaper plan.` : `At this price ${co.rival} wins too many people. Try a smaller step, or explain the rise.`) : word === 'STAGE IT' ? 'Worth doing; start with part of the base and watch month-one churn.' : 'Clears the bar in nearly every future.';
   return (
     <div className="memo">
       <header className="memo-h">
         <div>
           <span className="rp-k">Decision memo · {co.name} · {today}</span>
-          <h1>{rec ? recPlan?.name : `Standard at $${result.levers[co.price.key]}`}</h1>
+          <h1>{rec ? recPlan?.name : `${co.priceLabel || 'Standard'} at $${result.levers[co.price.key]}${co.blind && Number(result.levers[co.price.key]) === co.real ? ' (the real price)' : ''}`}</h1>
         </div>
         <span className={`memo-badge ${word === 'HOLD' ? 'hold' : ''}`}>{word}</span>
       </header>
@@ -589,8 +609,22 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
       </div>
       <div className="rp-grid">
         <div className="rp-col">
+          {!pickPlan && search?.pick && !Object.entries(search.pick.levers).every(([k, v]) => String(result.levers[k]) === String(v)) && (
+            <section className="rp memo-pick">
+              <div className="rp-h"><span>{search.pick.withinLimits ? 'Our search recommends' : 'No plan clears the limits · the safest one'}</span><span>{search.plansSearched} plans · {search.futures} futures each</span></div>
+              <div className="rp-b"><b>{search.pick.label}</b><p>{$M(search.pick.gainP50, 1)} in year 1 (median) · {(search.pick.lossPct * 100).toFixed(2)}% extra {co.unit} lost · beats doing nothing in {pct(search.pick.pGain)} of futures</p>
+                {onTry && <button className="bt-btn" onClick={() => onTry(search.pick.levers)}>Run this plan →</button>}</div>
+            </section>
+          )}
+          {pickPlan && !isPick && (
+            <section className="rp memo-pick">
+              <div className="rp-h"><span>Our full search recommends</span><span>{decision.run.strategiesSearched.toLocaleString()} plans · {decision.run.futures.toLocaleString()} futures</span></div>
+              <div className="rp-b"><b>{pickPlan.description}</b><p>{$M(pickS.p50, 1)} in 12 weeks (median) · {pickS.harmP50.toFixed(2)}% extra subscribers lost · passes in {pct(pickS.passShare)} of futures</p>
+                {onTry && <button className="bt-btn" onClick={() => onTry(pickPlan.levers)}>Run this plan →</button>}</div>
+            </section>
+          )}
           <section className="rp">
-            <div className="rp-h"><span>Recommendation</span></div>
+            <div className="rp-h"><span>{rec ? 'Recommendation' : 'Your plan'}</span></div>
             <div className="rp-b memo-rec"><b>{word}.</b> {story ? story.summary : why}</div>
           </section>
           <MemoList title={`How ${co.rival} would react`} items={rivalList} foot={decision?.rivalNote} />
@@ -634,6 +668,9 @@ function VerdictScreen({ co, result, busy, decision, runLabel }) {
           </section>
         </div>
       </div>
+      {blind && (Object.entries(DEFAULTS[co.id]).every(([k, v]) => String(result.levers[k]) === String(v))
+        ? <BlindCompare caseId={co.blind} worker={blind.worker} meta={blind.meta} listen={blind.listen} runKey={result} />
+        : <section className="rp"><div className="rp-b dc-note">Real data exists only for {co.name}'s actual price rise. <button className="dp-reset inline" onClick={reset}>↺ Run {co.name}'s real price rise and compare</button></div></section>)}
     </div>
   );
 }

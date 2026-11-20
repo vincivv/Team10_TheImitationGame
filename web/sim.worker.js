@@ -19,7 +19,16 @@ const PACKS = { streaming, election, gym };
 const noHike = (mk) => ({ ...mk, tiers: mk.tiers.map((t) => ({ ...t, new: t.old })) });
 for (const c of BLIND.filter((x) => !x.hidden)) {
   PACKS[c.id] = { ...streaming, id: c.id, stateLabels: ['Ads plan', 'Ad-free', '—', 'Cancelled', 'Left for a rival'],
-    init(ctx) { ctx.sc.market = ctx.levers.blindBase ? noHike(c.market) : c.market; return streaming.init.call(streaming, ctx); } };
+    init(ctx) {
+      // Your plan: the first plan's price comes from the Decision step, the other plan rises by the same dollars;
+      // the message and cancel offer come from the levers too. With no levers it is the real price rise.
+      const L = ctx.levers, mk = { ...c.market, tiers: c.market.tiers.map((t) => ({ ...t })) };
+      if (L.blindPrice != null) { const d = L.blindPrice - mk.tiers[0].old; mk.tiers.forEach((t) => { t.new = Math.round((t.old + Math.max(0, d)) * 100) / 100; }); mk.tiers[0].new = L.blindPrice; }
+      if (L.framing) mk.reason = L.framing === 'costs' ? 'costs' : L.framing === 'reason' ? 'content' : 'none';
+      mk.allowOffers = true;
+      ctx.sc.market = L.blindBase ? noHike(mk) : mk;
+      return streaming.init.call(streaming, ctx);
+    } };
 }
 const DATA = '/data/';
 const worlds = {};
@@ -96,6 +105,7 @@ self.onmessage = async (e) => {
       self.postMessage({
         type: 'result', pack: m.pack, id: m.id, ms: performance.now() - t0, nFutures: m.nFutures, levers,
         fans: fut.fans, baseFans: base.fans, stats: sum, gain: stats(gain), gains: gain,
+        lostPaired: isEl ? null : stats(fut.summaries.map((s, i) => s.subsLost - base.summaries[i].subsLost)),
         winProb: isEl ? fut.summaries.filter((s) => s.winA).length / fut.summaries.length : null,
         baseWin: isEl ? base.summaries.filter((s) => s.winA).length / base.summaries.length : null, pGain: gain.filter((g) => g > 0).length / gain.length,
         baseStats: Object.fromEntries(pack.summaryMetrics.map((k) => [k, stats(base.summaries.map((s) => s[k]))])),

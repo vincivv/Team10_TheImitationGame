@@ -485,7 +485,7 @@ export const streaming = {
     const fairMult = 1 / (1 + 0.35 * (env.industry ?? 0));          // "everyone is raising prices"
     const coping = copingMult(promoOn && r.active ? Math.min(1, 2 * r.discount) : 0, ctx.laws); // a rival deal gives anger somewhere to go
     const cancelHazR = 1 - Math.pow(1 - 0.045, 1 / WEEKS_PER_MONTH);
-    const offer = ctx.sc.market ? 'none' : levers.saveOffer;
+    const offer = ctx.sc.market && !ctx.market.allowOffers ? 'none' : levers.saveOffer; // historical markets replay with no offer
     const adsIdx = tiers.findIndex((x) => x.ads && x.open);
     let invScale = 0, wsum = 0, rivN = 0;
     for (let i = 0; i < n; i++) {

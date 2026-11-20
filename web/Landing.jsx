@@ -3,6 +3,7 @@ import { LOGOS } from './logos.js';
 import convergeIcon from './assets/converge.png';
 import antennaIcon from './assets/antenna.png';
 import slideUrl from './assets/slides/Team10-slide.pdf?url';
+import deckUrl from './assets/slides/TheImitationGame-Demo.pptx?url';
 
 export function BrandLogo({ name, size = 26 }) {
   return <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true"><path d={LOGOS[name]} /></svg>;
@@ -98,6 +99,7 @@ export default function Landing({ onEnter, onPitch }) {
         <div className="lp-slides-row">
           <a className="lp-slide-btn" href={slideUrl} target="_blank" rel="noopener">Business problem · 1 slide (PDF) ↗</a>
           <button className="lp-slide-btn ghost" onClick={onPitch}>Animated pitch ▸</button>
+          <a className="lp-slide-btn ghost" href={deckUrl} download="The Imitation Game - Demo.pptx">Backup deck · 10 slides (PowerPoint) ↓</a>
         </div>
       </section>
 
