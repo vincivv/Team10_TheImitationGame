@@ -18,7 +18,7 @@ export default function App() {
   const go = (s) => { if (location.hash !== '#' + s) location.hash = s; setScreen(s); window.scrollTo(0, 0); };
 
   if (screen === 'login') return <Login onDone={() => go('dashboard')} onBack={() => go('landing')} />;
-  if (screen === 'pitch') return <Pitch onBack={() => go('landing')} onStart={() => go('login')} />;
+  if (screen === 'pitch') return <Pitch onBack={() => go('landing')} onStart={() => go('landing')} />;
   if (screen === 'dashboard') return <Dashboard onSignOut={() => go('landing')} />;
   return <Landing onEnter={() => go('login')} onPitch={() => go('pitch')} />;
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Mark } from './Landing.jsx';
+import { Mark, BrandLogo } from './Landing.jsx';
+import sedaLogo from './assets/seda.png';
 
 // The Demo Day opener: a one-minute animated story for people who know nothing about the project.
 // One person first (Gene), then the crowd, then proof, then the answer. → / click: next · ← back · F full screen.
@@ -9,12 +10,12 @@ const SLIDES = [
   { h: <>Our challenge, <em>from Seda.</em></>, v: Task },
   { h: <>Streamly wants to raise its price. <em>Who will really leave?</em></>, v: Question },
   { h: <>Why not just ask them? <em>Because people don't do what they say.</em></>, v: Survey },
-  { h: <>So we built a crowd to ask instead. <em>Meet Gene.</em></>, v: Gene },
+  { h: <>So we built simulated customers. <em>Here's one: Gene.</em></>, v: Gene },
   { h: <>Inside Gene's head, <em>every week.</em></>, v: Mind },
-  { h: <>Now meet <em>12,000 people</em> like him.</>, v: Crowd },
-  { h: <>Does it work? We tested it on Peacock, <em>without seeing the answer.</em></>, v: Blind },
-  { h: <>Our answer for Streamly: raise to $15.99, <em>but pilot it first.</em></>, v: Answer },
-  { h: <>Why it matters <em>for Seda.</em></>, v: Next },
+  { h: <>Now 12,000 of them, <em>each one a group of real subscribers.</em></>, v: Crowd },
+  { h: <>Does it work? We tested it on Netflix's 2025 price rise, <em>without seeing the answer.</em></>, v: Blind },
+  { h: <>Our answer: raise to $15.99. <em>Test it on 2% of subscribers first.</em></>, v: Answer },
+  { h: <>Why it matters <em>for any business.</em></>, v: Next },
   { h: <>Let's show you.</>, v: Go },
 ];
 
@@ -82,9 +83,9 @@ function Hello() {
 function Task() {
   return (
     <div className="pz-task2">
-      <div className="t" style={{ animationDelay: '.2s' }}><div className="tile seda">S</div><b>Seda</b><span>simulations for big decisions</span></div>
+      <div className="t" style={{ animationDelay: '.2s' }}><div className="tile seda"><img src={sedaLogo} alt="Seda" /></div><b>Seda</b><span>simulations for big decisions</span></div>
       <span className="arr" style={{ animationDelay: '.7s' }}>→</span>
-      <div className="t" style={{ animationDelay: '.9s' }}><div className="tile stream"><svg viewBox="0 0 24 24" width="54" height="54"><path d="M8 5.5v13l11-6.5z" fill="#fff" /></svg></div><b>Streamly</b><span>10M subscribers</span></div>
+      <div className="t" style={{ animationDelay: '.9s' }}><div className="tile stream"><BrandLogo name="netflix" size={64} /></div><b>Streamly</b><span>a Netflix-style streamer · 10M subscribers</span></div>
       <span className="arr" style={{ animationDelay: '1.4s' }}>→</span>
       <div className="t" style={{ animationDelay: '1.6s' }}><div className="tile tag"><s>$12.99</s><em>$15.99</em></div><b>Raise the price?</b><span>who leaves · what the rival does</span></div>
     </div>
@@ -147,7 +148,11 @@ function Gene() {
         <g className="meter"><text x={620} y={150} className="small">ANGER</text><rect x={620} y={160} width={300} height={10} rx={3} className="mtrack" /><rect x={620} y={160} width={300} height={10} rx={3} className="mfill" /></g>
         <g className="say"><text x={620} y={230} className="quote">"Three bucks adds up on $39K."</text></g>
       </svg>
-      <p className="note">He doesn't cancel. He moves to the cheaper plan with ads. Others decide differently.</p>
+      <div className="steps">
+        {[['1', 'The price email arrives'], ['2', '"No reason given? Unfair."'], ['3', 'Anger rises'], ['4', 'He moves to the cheaper plan']].map(([n, t], k) => (
+          <span key={n} style={{ animationDelay: `${[0.9, 1.9, 2.9, 4.4][k]}s` }}><b>{n}</b>{t}</span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -189,29 +194,29 @@ function Crowd() {
         })}
       </svg>
       <div className="legend"><span><i className="st" />Stay</span><span><i className="cp" />Cheaper plan</span><span><i className="lv" />Leave</span></div>
-      <p className="note">Each one a different age, income, family and state, from US census data. Each reacts with feelings, week by week.</p>
+      <p className="note">Built from US census data: different ages, incomes, families and states. Each simulated customer stands for about 800 of Streamly's real subscribers.</p>
     </div>
   );
 }
 
-/* 5 — blind test */
+/* 5 — blind test on Netflix's 2025 rise (the engine was tuned on 2022–23 only) */
 function Blind() {
-  const W = 900, H = 340, L = 50, R = 20, T = 20, B = 40, lo = 5, hi = 9;
-  const months = ['May', 'Jun', 'Jul', 'Aug', 'Sep'], real = [6, 6, 7, 8, 8], ours = [6, 6, 7.16, 6.53, 8.01];
+  const W = 900, H = 340, L = 56, R = 20, T = 20, B = 40, lo = 1.5, hi = 3;
+  const months = ['Dec', 'Jan', 'Feb', 'Mar', 'Apr', 'May'], real = [1.8, 2.5, 2.3, 2.2, 2.0, 2.0], ours = [1.8, 2.65, 2.31, 2.1, 1.99, 1.95];
   const x = (k) => L + (k / (months.length - 1)) * (W - L - R), y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
   const d = (arr, from = 0) => arr.slice(from).map((v, k) => `${k ? 'L' : 'M'}${x(k + from)},${y(v)}`).join('');
   return (
     <div className="pz-blind">
       <svg viewBox={`0 0 ${W} ${H}`} className="chart">
-        {[5, 6, 7, 8, 9].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="g" /><text x={L - 10} y={y(v) + 6} textAnchor="end" className="ax">{v}%</text></g>)}
+        {[1.5, 2, 2.5, 3].map((v) => <g key={v}><line x1={L} x2={W - R} y1={y(v)} y2={y(v)} className="g" /><text x={L - 10} y={y(v) + 6} textAnchor="end" className="ax">{v}%</text></g>)}
         {months.map((m, k) => <text key={m} x={x(k)} y={H - 10} textAnchor="middle" className="ax">{m}</text>)}
-        <line x1={x(1.5)} x2={x(1.5)} y1={T} y2={H - B} className="hike" /><text x={x(1.5) + 8} y={T + 14} className="ax">price rise</text>
-        <path d={d(real.slice(0, 2))} className="real" />
-        <path d={d(ours, 1)} className="ours draw" pathLength="1" />
-        <path d={d(real, 1)} className="real draw late" pathLength="1" />
+        <line x1={x(0.5)} x2={x(0.5)} y1={T} y2={H - B} className="hike" /><text x={x(0.5) + 8} y={T + 14} className="ax">price rise</text>
+        <circle cx={x(0)} cy={y(1.8)} r={6} fill="#fff" />
+        <path d={d(ours)} className="ours draw" pathLength="1" />
+        <path d={d(real)} className="real draw late" pathLength="1" />
       </svg>
-      <div className="legend"><span><i className="ours" />Our engine (learned only from Netflix)</span><span><i className="real" />What really happened</span></div>
-      <p className="note">Close in 2 of 3 months for Peacock, and 6 of 7 for Disney+. Real data: Antenna.</p>
+      <div className="legend"><span><i className="ours" />Our engine (learned from Netflix 2022–23 only)</span><span><i className="real" />What really happened</span></div>
+      <p className="note">Close in 5 of 5 months. Real data: Antenna. In the demo: Peacock and Disney+, companies it never saw.</p>
     </div>
   );
 }
@@ -230,7 +235,7 @@ function Answer() {
 
 /* 6b — why it matters */
 function Next() {
-  const items = [['2s', 'per run, in a browser'], ['$0', 'AI cost per person'], ['Any', 'subscription business'], ['Next', 'gyms and phone plans']];
+  const items = [['2s', 'to test a decision'], ['$0', 'risk to real customers'], ['Why', 'not just how many leave'], ['Any', 'price, plan or policy change']];
   return (
     <div className="pz-next">
       {items.map(([b, t], k) => <div key={t} style={{ animationDelay: `${0.2 + k * 0.35}s` }}><b className={k === 0 ? 'o' : ''}>{b}</b><span>{t}</span></div>)}
@@ -240,5 +245,5 @@ function Next() {
 
 /* 7 — into the demo */
 function Go({ onStart }) {
-  return <div className="pz-go"><button onClick={onStart}>Open the live demo →</button></div>;
+  return <div className="pz-go"><button onClick={onStart}>Open The Imitation Game →</button></div>;
 }
